@@ -1,0 +1,22 @@
+{
+  "name": "murrayhack",
+  "owner": {
+    "name": "murrayhack"
+  },
+  "description": "Parametric FreeCAD models",
+  "plugins": [
+    {
+      "name": "text-to-freecad",
+      "source": "./",
+      "description": "Parametric FreeCAD 1.1 models of fully constrained sketches, spreadsheet-driven, built headless and checked, with 3D printing designed in on request.",
+      "version": "0.1.0",
+      "author": {
+        "name": "murrayhack"
+      },
+      "repository": "https://github.com/murrayhack/text-to-freecad",
+      "license": "GPL-3.0-or-later",
+      "category": "productivity",
+      "tags": ["freecad", "cad", "3d-printing", "skills"]
+    }
+  ]
+}

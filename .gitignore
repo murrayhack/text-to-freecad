@@ -1,0 +1,12 @@
+# Upstream reference (read-only, not part of this project)
+/text-to-cad/
+
+# FreeCAD backups and Python caches
+*.FCBak
+*.FCStd1
+__pycache__/
+.DS_Store
+
+# Examples: exports are rebuilt by make.sh (D-11)
+examples/*/out/
+examples/*/tmp/

@@ -1,0 +1,23 @@
+# How this project's parts are made. The freecad skill reads it before
+# designing a part, and fctools/print_check.py checks against it. Delete
+# the [print] table if the parts are not 3D printed.
+
+[print]
+process = "fdm"
+printer = "Bambu Lab P1S"         # the printer, by name
+nozzle = 0.4                    # mm
+layer_height = 0.2              # mm
+material = "PLA"
+build_volume = [256, 256, 256]  # mm, X Y Z
+max_overhang_deg = 45           # from vertical, printed without support
+max_bridge_mm = 10              # a flat ceiling this wide bridges
+supports = false                # false: design so no part needs them
+# min_wall_mm = 0.8             # default: two lines, 2 x nozzle
+clearance_mm = 0.2              # a sliding fit between two printed parts, per side
+press_fit_mm = 0.05             # interference for a press fit, per side
+hole_compensation_mm = 0.15     # a printed vertical hole comes out this much
+                                # smaller in diameter: drawn this much larger
+
+# How each part lies on the bed: which of its own axes faces up.
+[parts.l_bracket]
+up = "-y"
