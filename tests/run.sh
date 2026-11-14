@@ -4,7 +4,8 @@
 #   sh tests/run.sh
 #
 # 1. Planted failures: each check must fail on what it guards against.
-# 2. Every example: fctools/ refreshed from skills/freecad/scripts, then
+# 2. The slice check, when OrcaSlicer is installed (ORCASLICER, or found).
+# 3. Every example: fctools/ refreshed from skills/freecad/scripts, then
 #    its make.sh, which builds, checks and exports it.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -61,6 +62,34 @@ expect "print_check passes the T upside down" 0 "^OK" -- \
 rm "$TMP/print/freecad-project.toml"
 expect "print_check without a profile is not checked" 3 "NOT CHECKED" -- \
   $RUN "$TOOLS/print_check.py" "$TMP/print/bad.FCStd"
+
+echo "== slicer"
+ORCA=${ORCASLICER:-}
+for c in /Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer orca-slicer OrcaSlicer; do
+  [ -n "$ORCA" ] && break
+  command -v "$c" >/dev/null 2>&1 && ORCA=$(command -v "$c")
+done
+if [ -z "$ORCA" ]; then
+  echo "skip slice_check: OrcaSlicer not found (set ORCASLICER)"
+else
+  S="$TMP/slice"
+  mkdir -p "$S/slicer"
+  printf '[print]\nnozzle = 0.4\nlayer_height = 0.2\nmaterial = "PLA"\nbuild_volume = [256, 256, 256]\n' > "$S/freecad-project.toml"
+  $RUN "$TOOLS/export.py" "$TMP/print/bad.FCStd" "$S/out" --formats 3mf --laid-out >/dev/null
+  # A slicer profile from OrcaSlicer's own defaults, on a 256 mm bed: the
+  # project Orca writes holds the settings slice_check.py reads.
+  (cd "$S/slicer" && "$ORCA" --load-settings "$FIX/orca_machine.json" --slice 0 \
+    --export-3mf default.3mf --outputdir "$S/slicer" "$S/out/3MF/tee.3mf" >/dev/null 2>&1)
+  expect "slice_check: no [slicer] table is not checked" 3 "NOT CHECKED" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --profile "$S/freecad-project.toml"
+  printf '[slicer]\nproject = "slicer/default.3mf"\n' >> "$S/freecad-project.toml"
+  expect "slice_check warns the upright T's overhang walls" 0 "WARN tee: overhang wall" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --part tee --profile "$S/freecad-project.toml"
+  [ -f "$S/out/SLICE/tee.gcode" ] || { echo "FAIL slice_check kept no G-code"; failures=$((failures + 1)); }
+  sed 's/^nozzle = 0.4/nozzle = 0.6/' "$S/freecad-project.toml" > "$S/wrong.toml"
+  expect "slice_check fails a profile that disagrees" 1 "FAIL profile .*nozzle 0.4 mm, \[print\] says 0.6" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --profile "$S/wrong.toml"
+fi
 
 echo "== examples"
 for mk in "$ROOT"/examples/*/make.sh; do

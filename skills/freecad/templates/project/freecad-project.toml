@@ -1,5 +1,6 @@
 # How this project's parts are made. The freecad skill reads it before
-# designing a part, and fctools/print_check.py checks against it. Delete
+# designing a part, fctools/print_check.py checks against it, and
+# fctools/slice_check.py slices with the [slicer] table's profile. Delete
 # the [print] table if the parts are not 3D printed.
 
 [print]
@@ -21,3 +22,11 @@ hole_compensation_mm = 0.15     # a printed vertical hole comes out this much
 # How each part lies on the bed: which of its own axes faces up.
 # [parts.plate]
 # up = "+z"
+
+# The person's slicer profile: an OrcaSlicer project (.3mf) saved with their
+# printer, process and filament selected, copied into slicer/ (its model is
+# not used). new_project.py --slicer PROJECT.3mf adds this table.
+# [slicer]
+# project = "slicer/my-printer.3mf"
+# filament = 1                  # 1-based, of the project's filaments
+# path = "/path/to/OrcaSlicer"  # when it is not found by itself

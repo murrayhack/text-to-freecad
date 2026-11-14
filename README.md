@@ -69,6 +69,27 @@ can also rank the six orientations for you. STL and 3MF exports come out
 already laid on the bed. Without a `[print]` table, none of this applies,
 so the skill works just as well for machined or purely digital models.
 
+### Sliced with your own printer profile
+
+Give the agent an OrcaSlicer project saved with your printer, process and
+filament selected (one you already printed from will do). It copies it
+into the project, sets the `[print]` table from it, and after each export
+slices every part with exactly those settings:
+
+```text
+PASS profile - Vorbot - 0.4 nozzle, 0.20mm Standard @ Vobot, Generic PETG @ Vorbot; agrees with [print]
+PASS tray_stand: sliced - 5h 13m 8s, 138.65 g; out/SLICE/tray_stand.3mf
+PASS tray_stand: overhang walls - none
+PASS tray_stand: support - none (support is off in the process)
+```
+
+A profile that disagrees with the `[print]` table fails, so the checks and
+the slicer always judge the same printer. Overhang walls the slicer finds
+are reported by place, and `out/SLICE/` keeps each part ready to open in
+OrcaSlicer. Slice the exported 3MF rather than the STEP: a slicer meshes a
+STEP with its own importer, and OrcaSlicer 2.4.2 once meshed a clean STEP
+with a sheet of triangles floating in a screw hole.
+
 ```text
 PASS l_bracket: fits - 40.0 x 40.0 x 20.0 mm in 256 x 256 x 256
 PASS l_bracket: bed - 288 mm2 on the bed
@@ -82,7 +103,9 @@ OK: 2 warning(s)
 
 You need **FreeCAD 1.1 or later**. On macOS it is found in
 `/Applications/FreeCAD.app`; elsewhere, `freecadcmd` must be on your PATH
-(or set `FREECADCMD` and `FREECAD`).
+(or set `FREECADCMD` and `FREECAD`). The slice check, optional, needs
+**OrcaSlicer** (found in `/Applications`, on the PATH, or by
+`ORCASLICER`).
 
 As a Claude Code plugin:
 
@@ -108,8 +131,9 @@ cad/
   dims.py                 the spreadsheet's rows: every number, with its source
   build.py                writes bracket.FCStd
   check.py                what this part is for, measured
-  make.sh                 build -> check -> print check -> export
-  freecad-project.toml    printer, limits, orientation
+  make.sh                 build -> check -> print check -> export -> slice check
+  freecad-project.toml    printer, limits, orientation, slicer profile
+  slicer/                 your OrcaSlicer project: the printer, process and filament to slice with
   fctools/                the skill's scripts, copied in so the project builds on its own
 ```
 

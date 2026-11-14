@@ -20,6 +20,14 @@ wrote out/3MF/front_shell.3mf
 - **STL and 3MF** are meshes, for slicing. `--tolerance` is the mesh's
   largest distance from the true surface in mm: 0.02 by default, fine for
   FDM; a coarser one shows facets on curves and small holes print smaller.
+- **Slice the 3MF or STL, not the STEP.** A slicer that opens a STEP meshes
+  it with its own importer, and nothing here checks that mesh. OrcaSlicer
+  2.4.2 meshed a clean STEP with a stray sheet of triangles across a
+  chamfered insert hole, and sliced it as an overhang in mid air; the 3MF
+  from this script sliced clean. Tell the person so at the hand-off.
+  With a `[slicer]` table, `slice_check.py` also writes `out/SLICE/<part>.3mf`:
+  the part in the person's own OrcaSlicer profile, sliced and checked
+  ([3D printing](3d-printing.md#slice-it)).
 - **`--laid-out`** turns each STL and 3MF so it lies on the bed as the
   project's `freecad-project.toml` says (`[parts.<label>] up = "-z"`), centred
   and on z = 0: the slicer opens it ready to print.

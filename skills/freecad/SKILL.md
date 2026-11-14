@@ -17,10 +17,11 @@ it, and checks run on what it builds.
 
 | Task | Start with | Reference |
 | --- | --- | --- |
-| **A new part or project** | `python3 <skill>/scripts/new_project.py DIR --name NAME [--print [PRINTER]] [--material M]` (the model is `DIR/NAME.FCStd`), then replace the example in `dims.py` and `build.py` | [Sketches](references/sketches.md), [PartDesign](references/partdesign.md) |
+| **A new part or project** | `python3 <skill>/scripts/new_project.py DIR --name NAME [--print [PRINTER]] [--material M] [--slicer PROJECT.3mf]` (the model is `DIR/NAME.FCStd`), then replace the example in `dims.py` and `build.py` | [Sketches](references/sketches.md), [PartDesign](references/partdesign.md) |
 | **Parts that fit together: a lid, a bushing on a shaft, a board in a case** | Each part a body, modelled where it sits in use; the fit measured in `check.py` | [PartDesign](references/partdesign.md#parts-that-fit-together), [Checks](references/checks.md#design-intent) |
 | **Edit a model built this way** | `dims.py` for a number, `build.py` for a feature, then `sh make.sh` | [Parameters](references/parameters.md) |
 | **A 3D-printed part** | `freecad-project.toml`'s `[print]` table, read *before* the first sketch | [3D printing](references/3d-printing.md) |
+| **Slice it with the person's printer profile** | Their OrcaSlicer project: `new_project.py DIR --slicer PROJECT.3mf`, then `slice_check.py` (make.sh runs it) | [3D printing](references/3d-printing.md#slice-it) |
 | **A profile no library call draws** | `Sketch.outline` (corners with radii), or geometry plus `c()`, `dim()` and `full()` | [Sketches](references/sketches.md#custom-profiles) |
 | **Check a model, any `.FCStd`** | `sh <tools>/run.sh <tools>/check_model.py model.FCStd` | [Checks](references/checks.md) |
 | **Check what the model is for** | The project's `check.py` | [Checks](references/checks.md#design-intent) |
@@ -59,9 +60,10 @@ cad/
   dims.py                 ROWS: (alias, value or "=formula", note), the one source of numbers
   build.py                writes NAME.FCStd with fclib
   check.py                this model's design intent, measured
-  make.sh                 build -> check_model -> check.py -> print_check -> export
-  freecad-project.toml    how the parts are made (with --print)
-  fctools/                fclib.py, run.sh and the check, export and snapshot scripts
+  make.sh                 build -> check_model -> check.py -> print_check -> export -> slice_check
+  freecad-project.toml    how the parts are made (with --print or --slicer)
+  slicer/                 the person's OrcaSlicer project, their printer profile (with --slicer)
+  fctools/                fclib.py, run.sh and the check, export, slice and snapshot scripts
 ```
 
 A build script, with `fclib` (its docstring has the planes' frames):
@@ -137,6 +139,7 @@ can be checked:
 | Parametric intent: "the holes follow the width" | `fclib.set_cells(doc, WIDTH=80)` in `check.py`, then measure again; or `check_model.py --resize WIDTH=80` for recompute alone |
 | Parts that fit together, an assembly | `fclib.overlaps({...})` for interference; `fclib.gap(a, b)` for a clearance; `fclib.sweep(...)` for a part's path in or a mechanism's travel |
 | A printed part | `print_check.py` with the project's profile: fits the bed volume, contact with the bed, overhangs, bridges, thin walls ([3D printing](references/3d-printing.md#check-it)) |
+| A printed part, as the slicer sees it | `slice_check.py` with the person's OrcaSlicer profile: the profile agrees with `[print]`, overhang walls, bridges, support, time and filament ([3D printing](references/3d-printing.md#slice-it)) |
 | New features, placements, appearance | `snapshot.py`, from the angle that shows the change |
 
 - **A failed recompute keeps the last good shape.** An object in `Invalid`
@@ -174,12 +177,24 @@ When it is printed:
    the Dims sheet. Model each part as it sits in use; decide how it lies
    on the bed and record that as `[parts.<body label>] up = "-z"`:
    `print_check.py` and `export.py --laid-out` turn it.
-2. **After every build**, `print_check.py` (make.sh runs it). A `FAILED`
-   result is fixed before anything else; a warning is fixed when the fix
-   leaves what was asked for as it was, else reported with its number.
-   `NOT CHECKED` (exit 3) is no pass.
-3. **At the hand-off**, say the printer and material the check judged
-   with, each part's orientation, and the warnings left.
+2. **The person's slicer profile.** Ask which printer, process and filament
+   they slice with, and for an OrcaSlicer project (`.3mf`) saved with those
+   selected (one they already printed from will do). Never pick a profile
+   for them, from a printer's name or from Orca's own list. Show what it
+   holds (`slice_check.py --show PROJECT.3mf`), confirm it with them, then
+   `new_project.py DIR --slicer PROJECT.3mf [--filament N]`: the `[print]`
+   table must agree with it, or `slice_check.py` fails. Without OrcaSlicer
+   or a project, say the parts were not sliced.
+3. **After every build**, `print_check.py`, then after the export
+   `slice_check.py` (make.sh runs both). A `FAILED` result is fixed before
+   anything else; a warning is fixed when the fix leaves what was asked
+   for as it was, else reported with its number. `NOT CHECKED` (exit 3) is
+   no pass.
+4. **At the hand-off**, say the printer, process and material the checks
+   judged with, each part's orientation, the warnings left, and the time
+   and filament the slicer gave. Give the 3MF to slice (or
+   `out/SLICE/<part>.3mf`, the part in their profile), not the STEP: a
+   slicer meshes a STEP with its own importer, unchecked.
 
 ## Hand off
 

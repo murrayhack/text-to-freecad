@@ -45,12 +45,38 @@ Completed work, dated, newest last, each saying where the result lives.
   text-to-freecad, rewrote `README.md` (with pictures in `docs/`) and the examples' READMEs, and published to GitHub as
   `murrayhack/text-to-freecad` (D-14).
 
+- Traced a mid-air overhang the user saw above the mic-stand's M3 insert
+  hole (`~/dev/3dprinting/mic-stand`) to OrcaSlicer 2.4.2's STEP import:
+  its mesh of a clean STEP was non-manifold, with a stray sheet of
+  triangles across the hole's chamfer. The STEP meshed by FreeCAD, and the
+  exported 3MF, slice clean (Orca 2.5.1 CLI). `export.md`, `3d-printing.md`
+  and SKILL.md now say to slice the 3MF or STL, not the STEP (D-15).
+
+### 2026-11-15
+
+- `scripts/slice_check.py` (D-16): slices each exported part in
+  OrcaSlicer with the person's own project as the profile, checks the
+  profile against `[print]`, and reports overhang walls, bridges, support,
+  time and filament; keeps `out/SLICE/<part>.3mf` and its G-code.
+  `new_project.py --slicer PROJECT.3mf [--filament N]` adds the project
+  and the `[slicer]` table. Templates' and examples' `make.sh` export 3MF
+  and run it. Docs: SKILL.md, `3d-printing.md` (Slice it), `export.md`,
+  `README.md`. Tested on the user's Vorbot project against the mic-stand
+  (a scratch copy): it caught the 340 vs 325 mm build height, and on Orca
+  2.4.2's broken mesh the overhang wall at the insert hole.
+- `tests/run.sh`: slice checks with a profile made from OrcaSlicer's
+  defaults (skipped without OrcaSlicer). All pass.
+
 ## Next
 
 - The user's usual printer, nozzle and material, for the default
-  `freecad-project.toml` (D-4, open).
-- Try the skill on a real project of the user's (`~/dev/3dprinting/mic-stand`
-  is empty and waiting), and on paperpod-mini's case, to see what a larger
-  model needs.
+  `freecad-project.toml` (D-4, open). Known now from their OrcaSlicer
+  project: "Vorbot", a Voron 2.4 350 (bed 350 x 350 x 325), 0.4 nozzle,
+  0.20 mm Standard, PLA and PETG.
+- The mic-stand (`~/dev/3dprinting/mic-stand`, the user's): its
+  `build_volume` says 340 mm high, the Vorbot profile 325; add the slicer
+  profile with `new_project.py cad --slicer` and `--update` its fctools.
+- Try the skill on paperpod-mini's case, to see what a larger model needs
+  (the mic-stand, built with it, is the first real project).
 - Optional: a colour step (`style.py`, as in paperpod-mini) in the
   template's `make.sh`.

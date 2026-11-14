@@ -1,0 +1,12 @@
+{
+  "type": "machine",
+  "name": "texttofreecad test printer",
+  "from": "User",
+  "instantiation": "true",
+  "printable_area": ["0x0", "256x0", "256x256", "0x256"],
+  "printable_height": "256",
+  "nozzle_diameter": ["0.4"],
+  "gcode_flavor": "klipper",
+  "use_relative_e_distances": "1",
+  "layer_gcode": "G92 E0"
+}

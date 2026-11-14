@@ -34,6 +34,8 @@ the user accepted without changing it.
 | D-12 | 2026-11-14 | Commits keep Claude's Co-Authored-By footer | Active |
 | D-13 | 2026-11-14 | Licence: GPL-3.0-or-later, replacing MIT | Active |
 | D-14 | 2026-11-14 | Published as murrayhack/text-to-freecad, public | Active |
+| D-15 | 2026-11-14 | Slice the exported 3MF, not the STEP | Active |
+| D-16 | 2026-11-15 | A slice check in OrcaSlicer, with the person's own project as the profile | Active |
 
 ### D-1: Our own skill, not a fork of text-to-cad
 2026-11-14 · User, on Claude's recommendation · **Active**
@@ -195,3 +197,49 @@ Their own model files are theirs.
 
 The repository is public on GitHub as `murrayhack/text-to-freecad`, and the
 plugin is named `text-to-freecad`. The local folder keeps its old name.
+
+### D-15: Slice the exported 3MF, not the STEP
+2026-11-14 · User, on Claude's finding · **Active**
+
+The user saw a mid-air overhang above the mic-stand's M3 insert hole in
+OrcaSlicer. The model was sound (the hole only narrows going down), and
+the same STEP meshed by FreeCAD sliced clean. The mesh OrcaSlicer 2.4.2
+had made from the STEP was not: non-manifold, self-intersecting, in two
+pieces, with a sheet of triangles across the hole where its chamfer meets
+the bore. A slicer's STEP import is a mesher nothing in the skill checks,
+so the skill hands over the 3MF it exports (meshed by FreeCAD, laid out)
+and says why at the hand-off.
+
+### D-16: A slice check in OrcaSlicer, with the person's own project as the profile
+2026-11-15 · User (a slice check that configures the right printer profile); Claude's design · **Active**
+
+`print_check.py` judges the CAD geometry, so it could not have seen D-15's
+broken mesh. `slice_check.py` slices each exported part with OrcaSlicer's
+command line and reports what the slicer makes of it: overhang walls,
+bridges and support by place, the print time and filament.
+
+The profile is an OrcaSlicer project (`.3mf`) the person saved with their
+printer, process and filament, copied into the model project's `slicer/`
+and named by a `[slicer]` table. Alternatives not taken: resolving the
+person's presets from OrcaSlicer's folders (2.5 packs its system profiles
+into binary `.opc` files, and user presets inherit from them, so nothing
+on disk holds the full settings); splitting a project's settings into
+machine, process and filament files for `--load-settings` (a merged file
+crashed the command line, and the key sets are not written down
+anywhere); slicing the person's project beside the part (its own model
+takes the bed). Instead the part's mesh replaces the project's model in a
+copy, which keeps every setting as the person saved it, and the copy is
+kept in `out/SLICE/` to print from.
+
+The skill asks for the project and confirms it with `--show`, and never
+picks a profile itself. The project must agree with `[print]` (nozzle,
+layer height, build volume, material, supports) or the check fails, so
+the checks and the slicer judge the same printer: the mic-stand's
+`build_volume` said 340 mm high where the user's Voron profile says 325.
+Overhang walls warn rather than fail, as some are fine (a steep chamfer);
+support with `supports = false` fails. Run on Orca 2.4.2's mesh from D-15,
+the check reports the overhang wall at the hole. It checks the OrcaSlicer
+installed where it runs, and warns when the project was saved by another
+version. The tests make their profile from OrcaSlicer's defaults, so no
+person's settings are committed.
+
