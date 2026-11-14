@@ -366,6 +366,7 @@ def regions(segs, layer, gap=1.0):
 
 
 def shown(path):
+    path = os.path.normpath(path)
     rel = os.path.relpath(path)
     return path if rel.startswith("..") else rel
 

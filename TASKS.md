@@ -66,6 +66,11 @@ Completed work, dated, newest last, each saying where the result lives.
   2.4.2's broken mesh the overhang wall at the insert hole.
 - `tests/run.sh`: slice checks with a profile made from OrcaSlicer's
   defaults (skipped without OrcaSlicer). All pass.
+- The user's mic-stand (`~/dev/3dprinting/mic-stand`, outside this
+  repository): fctools updated, the Vorbot project added as
+  `cad/slicer/vorbot.3mf` (`--slicer`, filament 2, PETG), `build_volume`
+  height 340 -> 325 to match it, `make.sh` slices after the export. All its
+  checks pass; the tray slices to 5 h 13 min, 139 g, no overhang walls.
 
 ## Next
 
@@ -73,9 +78,6 @@ Completed work, dated, newest last, each saying where the result lives.
   `freecad-project.toml` (D-4, open). Known now from their OrcaSlicer
   project: "Vorbot", a Voron 2.4 350 (bed 350 x 350 x 325), 0.4 nozzle,
   0.20 mm Standard, PLA and PETG.
-- The mic-stand (`~/dev/3dprinting/mic-stand`, the user's): its
-  `build_volume` says 340 mm high, the Vorbot profile 325; add the slicer
-  profile with `new_project.py cad --slicer` and `--update` its fctools.
 - Try the skill on paperpod-mini's case, to see what a larger model needs
   (the mic-stand, built with it, is the first real project).
 - Optional: a colour step (`style.py`, as in paperpod-mini) in the
