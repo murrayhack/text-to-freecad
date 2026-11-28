@@ -63,6 +63,36 @@ rm "$TMP/print/freecad-project.toml"
 expect "print_check without a profile is not checked" 3 "NOT CHECKED" -- \
   $RUN "$TOOLS/print_check.py" "$TMP/print/bad.FCStd"
 
+echo "== printing features"
+F="$TMP/features"
+mkdir -p "$F"
+PRINT='[print]\nnozzle = 0.4\nlayer_height = 0.2\nbuild_volume = [256, 256, 256]\n'
+printf "$PRINT" > "$F/freecad-project.toml"
+expect "floating_hole bridges in steps" 0 "block hole2: hole-in-hole, 3 steps of 0.2 mm" -- \
+  $RUN "$FIX/print_features.py" "$F/on.FCStd"
+expect "print_check counts the steps" 0 "PASS block: overhangs .*12 hole-in-hole step" -- \
+  $RUN "$TOOLS/print_check.py" "$F/on.FCStd"
+expect "print_check measures a split ceiling's whole opening" 0 "bridge 10.0 mm wide at z 3.0 \(centre \[2.0, 5.0" -- \
+  $RUN "$TOOLS/print_check.py" "$F/on.FCStd"
+printf "$PRINT[features]\nhole_in_hole = false\n" > "$F/freecad-project.toml"
+expect "hole_in_hole off: a sacrificial layer" 0 "a sacrificial layer 0.2 mm thick" -- \
+  $RUN "$FIX/print_features.py" "$F/membrane.FCStd"
+expect "print_check takes a membrane for one" 0 "sacrificial membranes 0.2 mm thick" -- \
+  $RUN "$TOOLS/print_check.py" "$F/membrane.FCStd"
+printf "$PRINT[features]\nhole_in_hole = false\nsacrificial_layer = false\nteardrop = false\n" > "$F/freecad-project.toml"
+expect "every feature off: plain holes" 0 "block hole: plain" -- \
+  $RUN "$FIX/print_features.py" "$F/off.FCStd"
+expect "print_check warns a hole starting in mid-air" 0 "hole\(s\) starting on it in mid-air" -- \
+  $RUN "$TOOLS/print_check.py" "$F/off.FCStd"
+expect "print_check warns the round horizontal hole" 0 "WARN block: overhang .* small hole" -- \
+  $RUN "$TOOLS/print_check.py" "$F/off.FCStd"
+printf "$PRINT[features]\nteardrops = false\n" > "$F/freecad-project.toml"
+expect "an unknown feature is refused" 1 "unknown \[features\] \['teardrops'\]" -- \
+  $RUN "$FIX/print_features.py" "$F/typo.FCStd"
+rm "$F/freecad-project.toml"
+expect "no [print] table: nothing printed, plain holes" 0 "block hole: plain" -- \
+  $RUN "$FIX/print_features.py" "$F/none.FCStd"
+
 echo "== slicer"
 ORCA=${ORCASLICER:-}
 for c in /Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer orca-slicer OrcaSlicer; do
@@ -89,6 +119,9 @@ else
   sed 's/^nozzle = 0.4/nozzle = 0.6/' "$S/freecad-project.toml" > "$S/wrong.toml"
   expect "slice_check fails a profile that disagrees" 1 "FAIL profile .*nozzle 0.4 mm, \[print\] says 0.6" -- \
     $RUN "$TOOLS/slice_check.py" "$S/out" --profile "$S/wrong.toml"
+  $RUN "$TOOLS/export.py" "$F/on.FCStd" "$S/out" --formats 3mf --laid-out >/dev/null
+  expect "slice_check slices the features, from a relative folder" 0 "PASS block: sliced" -- \
+    sh -c "cd '$S' && $RUN '$TOOLS/slice_check.py' out --part block --profile freecad-project.toml"
 fi
 
 echo "== examples"

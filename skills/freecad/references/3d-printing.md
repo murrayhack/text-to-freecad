@@ -30,7 +30,9 @@ up = "+z"                       # which of the part's own axes faces up on the b
 
 `print_check.py` and `export.py --laid-out` read it, found from the model's
 folder upwards; `slice_check.py` also reads its `[slicer]` table
-([Slice it](#slice-it)). Put the clearances the build uses on the Dims sheet too
+([Slice it](#slice-it)), and fclib's printing helpers its `[features]`
+table, each feature on unless set false
+([Printable features](printable-features.md)). Put the clearances the build uses on the Dims sheet too
 (`("FIT_CLEAR", 0.2, "freecad-project.toml clearance_mm")`), so a sketch can
 use them as expressions.
 
@@ -55,9 +57,12 @@ overhangs, which way the layers run, and where the part is weak.
   of the line width where it matters, so the slicer does not leave gaps.
 - **Overhangs.** A downward face steeper than `max_overhang_deg` from
   vertical needs support. Instead: a 45 degree chamfer where a flat ceiling
-  would be (`pocket(..., taper=-45)`, or a chamfer feature), a teardrop or
-  a flat top on a horizontal hole larger than about 8 mm, a slope under a
-  ledge. A flat ceiling up to `max_bridge_mm` wide bridges.
+  would be (`pocket(..., taper=-45)`, or a chamfer feature), a teardrop on
+  a horizontal hole (`Sketch.teardrop`), a slope under a ledge. A flat
+  ceiling up to `max_bridge_mm` wide bridges; a hole that starts on one
+  (a counterbore or nut pocket printed face-down) is `Body.floating_hole`
+  ([Printable features](printable-features.md)). Nut traps, magnets,
+  splits, dovetails and corner reliefs are there too.
 - **The bed edge.** Chamfer the edges on the bed (0.4-0.6 mm, 45 degrees)
   rather than fillet them: a fillet there is an overhang that starts at the
   first layer, and a chamfer also hides the first layer's squash (elephant
@@ -117,8 +122,8 @@ Each part is turned as its `up` says and lowered onto the bed, then:
 | --- | --- |
 | `fits` | its box on the bed inside `build_volume` |
 | `bed` | area flat on the bed: none fails (it stands on an edge or a point), under 10% of its footprint warns (a brim, or another orientation) |
-| `overhang FaceN` | a downward face steeper than `max_overhang_deg`, not on the bed: an `overhang`, a `ceiling` (flat, wider than `max_bridge_mm`), a `horizontal round`; an error with `supports = false`, a warning with `supports = true`. A `bridge` (flat, narrower) and a `small hole` (horizontal, up to 8 mm) warn |
-| `wall FaceN` | sampled thickness under `min_wall_mm` (warning) or under one line, nozzle x 1.125 (error), with the thinnest place found |
+| `overhang FaceN` | a downward face steeper than `max_overhang_deg`, not on the bed: an `overhang`, a `ceiling` (flat, over an opening wider than `max_bridge_mm`), a `horizontal round`; an error with `supports = false`, a warning with `supports = true`. A `bridge` (flat, narrower) and a `small hole` (horizontal, up to 8 mm) warn; a bridge with a hole starting on it says so. Hole-in-hole steps are counted in the `overhangs` line, not warned |
+| `wall FaceN` | sampled thickness under `min_wall_mm` (warning) or under one line, nozzle x 1.125 (error), with the thinnest place found. A sacrificial membrane, when `[features]` makes them, is named in the `walls` line instead |
 
 The last line leads with the state: `OK` (exit 0; warnings may remain),
 `FAILED` (exit 1), `NOT CHECKED` (exit 3: no profile, a part that did not
@@ -198,7 +203,7 @@ person's project in place of its model, centred on the bed, and is sliced:
 | --- | --- |
 | `profile` | the project agrees with `[print]`: nozzle, layer height, build volume, the filament's material, supports. A mismatch fails: the checks would judge one printer and the slicer another. Fix the table or ask for the right project; never edit the project |
 | `sliced` | it sliced; the print time and filament, and the copy to open in OrcaSlicer |
-| `overhang wall` | walls the slicer prints over air, by height and place in the part's frame on the bed (as `print_check.py` reports): match each to a feature. One where `print_check.py` found no overhang is the slicer's finding: look at the place (the example above was a broken mesh from a STEP import, floating in a hole) |
+| `overhang wall` | walls the slicer prints over air, by height and place in the part's frame on the bed (as `print_check.py` reports): match each to a feature. Hole-in-hole steps show here, as expected (the hole's outline over the step below). One where `print_check.py` found no overhang is the slicer's finding: look at the place (the example above was a broken mesh from a STEP import, floating in a hole) |
 | `bridges` | bridges over air, by place; their lines run on into the walls each side, so a region is wider than its gap, and the gap is `print_check.py`'s to judge |
 | `support` | support the slicer added: an error with `supports = false` |
 
@@ -211,7 +216,8 @@ in the person's profile (`.3mf`) and its G-code.
 ## Hand off
 
 Say the printer, process and material the checks judged with, each
-part's orientation on the bed, the findings left with their numbers, the
+part's orientation on the bed, the printing features the build drew (and
+any membrane to drill out), the findings left with their numbers, the
 slicer's time and filament, and the values that need a test print (fits,
 inserts, snap arms). If the parts were not sliced (no OrcaSlicer, no
 project), say so. Point the person

@@ -21,6 +21,7 @@ it, and checks run on what it builds.
 | **Parts that fit together: a lid, a bushing on a shaft, a board in a case** | Each part a body, modelled where it sits in use; the fit measured in `check.py` | [PartDesign](references/partdesign.md#parts-that-fit-together), [Checks](references/checks.md#design-intent) |
 | **Edit a model built this way** | `dims.py` for a number, `build.py` for a feature, then `sh make.sh` | [Parameters](references/parameters.md) |
 | **A 3D-printed part** | `freecad-project.toml`'s `[print]` table, read *before* the first sketch | [3D printing](references/3d-printing.md) |
+| **A hole over a cavity, a horizontal hole, a nut trap, a split** | `Body.floating_hole` (hole-in-hole), `Sketch.teardrop`; each can be turned off in `[features]` | [Printable features](references/printable-features.md) |
 | **Slice it with the person's printer profile** | Their OrcaSlicer project: `new_project.py DIR --slicer PROJECT.3mf`, then `slice_check.py` (make.sh runs it) | [3D printing](references/3d-printing.md#slice-it) |
 | **A profile no library call draws** | `Sketch.outline` (corners with radii), or geometry plus `c()`, `dim()` and `full()` | [Sketches](references/sketches.md#custom-profiles) |
 | **Check a model, any `.FCStd`** | `sh <tools>/run.sh <tools>/check_model.py model.FCStd` | [Checks](references/checks.md) |

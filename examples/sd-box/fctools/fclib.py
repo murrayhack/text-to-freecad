@@ -34,13 +34,14 @@ from __future__ import annotations
 
 import math
 import os
+import tomllib
 
 import FreeCAD as App
 import Part
 import Sketcher
 
 V = App.Vector
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 # --- Expressions ---------------------------------------------------------------
@@ -101,6 +102,52 @@ class Sheet:
 D = Sheet("Dims")
 
 
+# --- The project ---------------------------------------------------------------
+
+# The printing features fclib's helpers add, each on unless the project's
+# [features] table turns it off; off, the helper builds the plain shape.
+FEATURES = {
+    "hole_in_hole": True,       # Body.floating_hole: bridged in layer steps
+    "sacrificial_layer": True,  # Body.floating_hole, hole_in_hole off: a membrane
+    "teardrop": True,           # Sketch.teardrop: a pointed top on a horizontal hole
+    "bridge_step_layers": 1,    # layers per hole-in-hole step
+    "sacrificial_layers": 1,    # layers in a sacrificial membrane
+}
+
+
+def find_project(start):
+    """The freecad-project.toml in start's folder or the nearest above it."""
+    d = os.path.dirname(os.path.abspath(start))
+    while True:
+        p = os.path.join(d, "freecad-project.toml")
+        if os.path.exists(p):
+            return p
+        if os.path.dirname(d) == d:
+            return None
+        d = os.path.dirname(d)
+
+
+def project_settings(start):
+    """(the [print] table or None, the features) of the project file found
+    from start upwards. Without a [print] table nothing is printed, and
+    every printing feature is off."""
+    path = find_project(start)
+    data = {}
+    if path:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    printing = data.get("print")
+    features = {**FEATURES, **data.get("features", {})}
+    unknown = set(features) - set(FEATURES)
+    if unknown:
+        raise ValueError(f"{path}: unknown [features] {sorted(unknown)}; "
+                         f"known: {sorted(FEATURES)}")
+    if printing is None:
+        features.update({k: False for k, v in FEATURES.items()
+                         if isinstance(v, bool)})
+    return printing, features
+
+
 # --- The model -----------------------------------------------------------------
 
 class Model:
@@ -109,10 +156,14 @@ class Model:
     rows: (alias, value or "=formula", note) in millimetres; a formula
     names other aliases (`"=WIDTH / 2 - WALL"`). Column A is the alias,
     B the value, C the note.
+
+    The project's freecad-project.toml, found from the model's folder
+    upwards, gives the printing helpers their profile and [features].
     """
 
     def __init__(self, path, rows, sheet="Dims"):
         self.path = os.path.abspath(path)
+        self.printing, self.features = project_settings(self.path)
         name = os.path.splitext(os.path.basename(path))[0]
         self.doc = App.newDocument(name)
         self.sheet = self.doc.addObject("Spreadsheet::Sheet", sheet)
@@ -260,7 +311,7 @@ class Body:
         if offset is not None:
             sk.setExpression(".AttachmentOffset.Base.z", text(offset))
         sk.Visibility = False
-        return Sketch(sk, self.m.ev)
+        return Sketch(sk, self.m.ev, self.m)
 
     def sketch_on(self, label, feature, face_pick):
         """A sketch on a face of `feature`, the one face_pick(face) accepts,
@@ -276,7 +327,7 @@ class Body:
         sk.AttachmentSupport = [(feature, faces[0])]
         sk.MapMode = "FlatFace"
         sk.Visibility = False
-        return Sketch(sk, self.m.ev)
+        return Sketch(sk, self.m.ev, self.m)
 
     def _feature(self, kind, label, s, length=None, reversed_=False,
                  taper=None, midplane=False, through_all=False):
@@ -352,6 +403,70 @@ class Body:
         f.Originals = list(features)
         f.MirrorPlane = (self._plane(plane), [""])
         return f
+
+    def floating_hole(self, label, d, cavity, depth=None, plane="XY", at=0,
+                      up=True, cx=0, cy=0, octagon=None):
+        """A hole of diameter d that starts on the ceiling of a larger
+        cavity as printed: a counterbore printed face-down, a nut pocket
+        or a recess with a hole above it. The cavity is already cut; its
+        ceiling lies at offset `at` on `plane`, and the hole runs `depth`
+        on from there (None: through all), up as printed: along the
+        plane's normal when up is True. cavity is the cavity's diameter,
+        or (w, h) for a rectangle, centred on (cx, cy) like the hole.
+
+        hole_in_hole on: the hole starts in layer steps, each
+        bridge_step_layers x layer_height tall: a slot the hole's width
+        across the cavity's shorter side, then a square, then (octagon,
+        by default for holes from 8 mm) an octagon, each bridged from the
+        last. Else sacrificial_layer on: a membrane sacrificial_layers
+        thick closes the hole's start, to drill out after printing. Else
+        the hole starts in mid-air. Returns the features."""
+        f, p = self.m.features, self.m.printing or {}
+        lh = float(p.get("layer_height", 0.2))
+        sign = 1 if up else -1
+        feats = []
+
+        def cut(name, k, step_h, profile):
+            s = self.sketch(name, plane, offset=E.of(at) + sign * k * step_h)
+            profile(s)
+            feats.append(self.pocket(name, s, step_h, reversed=up))
+
+        start = 0.0
+        if f["hole_in_hole"]:
+            t = f["bridge_step_layers"] * lh
+            octagon = self.m.ev(d) >= 8 if octagon is None else octagon
+            if isinstance(cavity, tuple):
+                w, h = cavity
+                across = (w, d) if self.m.ev(w) <= self.m.ev(h) else (d, h)
+            else:       # the chord the hole's width wide, corners on the circle
+                across = (d, f"sqrt({text(cavity)} ^ 2 - {text(d)} ^ 2)")
+            cut(f"{label}_slot", 0, t,
+                lambda s: s.rect(*across, cx, cy, f"{label}_slot"))
+            cut(f"{label}_square", 1, t,
+                lambda s: s.rect(d, d, cx, cy, f"{label}_square"))
+            if octagon:
+                r, q = E.of(d) / 2, E.of(d) / 2 * "(sqrt(2) - 1)"
+                pts = [(r, -q), (r, q), (q, r), (-q, r),
+                       (-r, q), (-r, -q), (-q, -r), (q, -r)]
+                cut(f"{label}_octagon", 2, t, lambda s: s.polygon(
+                    [(E.of(cx) + x, E.of(cy) + y) for x, y in pts],
+                    f"{label}_octagon"))
+            how = (f"hole-in-hole, {2 + bool(octagon)} steps of "
+                   f"{t:g} mm")
+        elif f["sacrificial_layer"]:
+            start = f["sacrificial_layers"] * lh
+            how = f"a sacrificial layer {start:g} mm thick: drill it out"
+        else:
+            how = "plain: it starts in mid-air"
+        s = self.sketch(label, plane, offset=E.of(at) + sign * start)
+        s.circle(d, cx, cy, label)
+        if depth is None:
+            feats.append(self.pocket(label, s, through_all=True, reversed=up))
+        else:
+            feats.append(self.pocket(label, s, E.of(depth) - start,
+                                     reversed=up))
+        print(f"{self.name} {label}: {how}")
+        return feats
 
     @property
     def shape(self):
@@ -440,9 +555,10 @@ class Sketch:
     expressions. Every dimension is a named constraint: `<label>_<what>`,
     numbered, which FreeCAD shows when the sketch is opened."""
 
-    def __init__(self, sketch, evaluate):
+    def __init__(self, sketch, evaluate, model=None):
         self.sk = sketch
         self.ev = evaluate
+        self.m = model
         self.n = 0
 
     # Low level, for custom profiles: add geometry with self.sk.addGeometry,
@@ -472,11 +588,16 @@ class Sketch:
     def place(self, geo, pos, x, y, label):
         """Fix a point at (x, y), given as expressions. A literal zero puts
         the point on the axis instead of a zero-length dimension."""
-        for expr, kind, axis in ((x, "DistanceX", -2), (y, "DistanceY", -1)):
-            if self._is_zero(expr):
-                self.c("PointOnObject", geo, pos, axis)
-            else:
-                self.dim(kind, -1, 1, geo, pos, expr=expr, label=label)
+        self.place_one(geo, pos, "x", x, label)
+        self.place_one(geo, pos, "y", y, label)
+
+    def place_one(self, geo, pos, axis, expr, label):
+        """Fix one coordinate ("x" or "y") of a point."""
+        kind, line = {"x": ("DistanceX", -2), "y": ("DistanceY", -1)}[axis]
+        if self._is_zero(expr):
+            self.c("PointOnObject", geo, pos, line)
+        else:
+            self.dim(kind, -1, 1, geo, pos, expr=expr, label=label)
 
     def _centre(self, cx, cy, label):
         p = self.sk.addGeometry(
@@ -556,6 +677,49 @@ class Sketch:
         self.dim("Diameter", c, expr=d, label=f"{label}_d")
         self.place(c, 3, cx, cy, f"{label}_c")
         return c
+
+    def teardrop(self, d, cx, cy, label, up="+y"):
+        """A hole of diameter d centred on (cx, cy) for a horizontal hole,
+        its top drawn to a point: two flanks at the profile's
+        max_overhang_deg from vertical, tangent to the circle, meeting
+        over its centre. `up` is the sketch direction ("+y", "-y", "+x",
+        "-x") that faces up as printed. With teardrop off in [features],
+        or no [print] table, a plain circle."""
+        m = self.m
+        if m is None or not m.features["teardrop"]:
+            return self.circle(d, cx, cy, label)
+        a = float(m.printing.get("max_overhang_deg", 45))
+        theta = {"+x": 0, "+y": 90, "-x": 180, "-y": 270}[up]
+        D_, CX, CY = (self.ev(e) for e in (d, cx, cy))
+        r = D_ / 2
+        rad = math.radians
+        apex = V(CX, CY, 0) + V(math.cos(rad(theta)),
+                                math.sin(rad(theta)), 0) * (r / math.sin(rad(a)))
+        add = self.sk.addGeometry
+        circle = Part.Circle(V(CX, CY, 0), V(0, 0, 1), r)
+        # The arc runs from the left flank's tangent point round the
+        # bottom to the right flank's; each flank runs to the apex.
+        arc = add(Part.ArcOfCircle(circle, rad(theta - a + 90),
+                                   rad(theta + a - 90 + 360)))
+        t_left = circle.value(rad(theta - a + 90))
+        t_right = circle.value(rad(theta + a - 90))
+        right = add(Part.LineSegment(t_right, apex))
+        left = add(Part.LineSegment(apex, t_left))
+        self.c("Tangent", right, 1, arc, 2)
+        self.c("Tangent", arc, 1, left, 2)
+        self.c("Coincident", right, 2, left, 1)
+        self.dim("Diameter", arc, expr=d, label=f"{label}_d")
+        self.place(arc, 3, cx, cy, f"{label}_c")
+        # The apex over the centre, and one flank's angle: the other
+        # follows from the tangents.
+        if theta in (90, 270):
+            self.place_one(right, 2, "x", cx, f"{label}_apex")
+        else:
+            self.place_one(right, 2, "y", cy, f"{label}_apex")
+        flank = (theta + a + 180) % 360 - 180      # the solver's range
+        self.dim("Angle", right, expr=repr(float(flank)),
+                 label=f"{label}_flank")
+        return [arc, right, left]
 
     def slot(self, w, h, cx, cy, label):
         """A horizontal slot: w long overall, h wide, fully rounded ends."""

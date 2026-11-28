@@ -374,7 +374,7 @@ def shown(path):
 def check_part(label, mesh, project, p, prof, extruder, orca, folder):
     dest = os.path.join(folder, f"{label}.3mf")
     job(project, mesh, label, p["bed_centre"], extruder, dest)
-    work = os.path.join(folder, f".{label}")
+    work = os.path.abspath(os.path.join(folder, f".{label}"))
     os.makedirs(work, exist_ok=True)
     # OrcaSlicer leaves a log where it runs: in the work folder, removed.
     r = subprocess.run([orca, "--allow-newer-file", "--slice", "0",

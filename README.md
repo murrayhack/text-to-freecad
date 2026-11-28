@@ -69,6 +69,20 @@ can also rank the six orientations for you. STL and 3MF exports come out
 already laid on the bed. Without a `[print]` table, none of this applies,
 so the skill works just as well for machined or purely digital models.
 
+Holes are drawn to print well. A hole that starts over a cavity, such as
+a counterbore or nut pocket printed face-down, is bridged in layer steps
+("hole-in-hole"), or closed with a sacrificial layer to drill out. A
+horizontal hole gets a teardrop top. Each of these can be turned off in
+the project's `[features]` table, and the build then draws the plain
+hole:
+
+```toml
+[features]
+hole_in_hole = true
+sacrificial_layer = true   # used when hole_in_hole is off
+teardrop = false
+```
+
 ### Sliced with your own printer profile
 
 Give the agent an OrcaSlicer project saved with your printer, process and

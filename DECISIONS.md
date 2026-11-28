@@ -243,3 +243,45 @@ installed where it runs, and warns when the project was saved by another
 version. The tests make their profile from OrcaSlicer's defaults, so no
 person's settings are committed.
 
+
+### D-17: Printable features from text-to-3d-print, each one opt-out per project
+2026-11-28 · User (adopt text-to-3d-print's printing features; each can be turned off in a project); Claude's design · **Active**
+
+[text-to-3d-print](https://github.com/KevinNortier/text-to-3d-print) (MIT)
+adds design-for-printing helpers to text-to-cad, in build123d. Its
+knowledge is adopted here, not its code. Its geometry is redrawn as fclib
+features: hole-in-hole bridging and sacrificial layers in
+`Body.floating_hole`, and teardrops in `Sketch.teardrop`. Its other rules
+(nut traps, magnets, splits, dovetails, support fins, corner reliefs,
+materials) go into `references/printable-features.md` as guidance, with
+no helpers yet. Its `printer.toml` and its importer for OrcaSlicer presets
+are not taken, because `[print]` and the person's Orca project (D-16)
+already do that job.
+
+Before, a hole starting over a cavity was a plain pocket, and a
+horizontal hole a circle, which `print_check.py` warned about as a
+`small hole`. Now the helpers draw each feature as the project's
+`[features]` table says. Each feature is on unless set false, and off
+means the plain shape, so opting out needs no change to `build.py`.
+Without a `[print]` table every feature is off. The step height and the
+membrane come from `[print] layer_height` and the teardrop's flanks from
+`max_overhang_deg`, as numbers at build time rather than sheet cells: the
+slicer's layer is the profile's to say, and `slice_check.py` checks it
+against the project.
+
+`print_check.py` changed with it:
+- It counts a hole-in-hole step (a bridge resting on a step one to three
+  layers below) instead of warning on it.
+- It judges a flat ceiling by the opening under it (its section half a
+  layer below). The pieces a slot splits a ceiling into had read as 3 mm
+  bridges over a 12 mm cavity.
+- It names a bridge with a hole starting on it.
+- With sacrificial layers in use, it takes a flat skin of exactly their
+  thickness for a membrane, not a thin wall.
+
+Sliced on Orca's defaults, the teardrop took a 5 mm hole's top from a
+1.5 mm overhang wall to a 0.1 mm point. The hole-in-hole steps still show
+as overhang walls at their heights (the hole's outline over each step),
+so the reference says that is expected, rather than claiming the slicer
+sees no difference. Building the test turned up an unrelated bug, fixed
+here too: `slice_check.py` failed when the out folder was a relative path.

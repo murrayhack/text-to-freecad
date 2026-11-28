@@ -16,12 +16,15 @@ For each part:
   fits        its laid-out box inside the printer's build volume
   bed         area flat on the bed (none: it stands on an edge or a point)
   overhangs   downward faces steeper than max_overhang_deg from vertical,
-              not on the bed; a flat ceiling no wider than max_bridge_mm is
-              a bridge, and a horizontal hole up to max_round_hole_mm across
-              prints with a little sag (both warnings). With supports = false an overhang is an
+              not on the bed; a flat ceiling over an opening no wider than
+              max_bridge_mm is a bridge, and a horizontal hole up to max_round_hole_mm across
+              prints with a little sag (both warnings). A bridge resting on
+              the step one to three layers below it is a hole-in-hole step,
+              counted, not warned. With supports = false an overhang is an
               error, with supports = true a warning
   walls       sampled wall thickness: under one line width an error, under
-              min_wall_mm a warning
+              min_wall_mm a warning; a flat skin as thick as a sacrificial
+              layer, when [features] makes them, is a membrane, not a wall
 With --candidates, the six axis orientations are ranked by overhang area
 and bed contact instead, and nothing is judged.
 
@@ -43,7 +46,7 @@ import tomllib
 import FreeCAD as App
 import Part
 
-from fclib import AXES, laid_out
+from fclib import AXES, FEATURES, laid_out
 
 V = App.Vector
 
@@ -79,6 +82,13 @@ def overhangs(s, prof):
     # margin keeps rounding from flagging it.
     limit = math.cos(math.radians(90 - prof["max_overhang_deg"])) + 1e-3
     lh = prof["layer_height"]
+    # Flat downward faces, for telling a hole-in-hole step (bridged from
+    # the step a few layers below it) from a bridge over open air.
+    flats = [f.BoundBox for f in s.Faces
+             if isinstance(f.Surface, Part.Plane) and f.BoundBox.ZMin > lh / 2
+             and f.BoundBox.ZLength < 1e-6
+             and f.normalAt(*f.Surface.parameter(f.CenterOfMass)).z < -0.9999]
+    sections = {}
     found = []
     for i, f in enumerate(s.Faces):
         pts, tris = f.tessellate(0.05)
@@ -104,18 +114,60 @@ def overhangs(s, prof):
         span = min(bb.XLength, bb.YLength)
         kind = "overhang"
         if flat and isinstance(f.Surface, Part.Plane):
-            kind = "bridge" if span <= prof["max_bridge_mm"] else "ceiling"
+            if is_step(bb, flats, lh):
+                kind = "bridge step"
+            else:
+                span = opening(s, bb, lh, sections) or span
+                kind = "bridge" if span <= prof["max_bridge_mm"] else \
+                    "ceiling"
         elif isinstance(f.Surface, Part.Cylinder) and \
                 abs(f.Surface.Axis.z) < 1e-6:
             # A small round hole prints with a little sag at its top.
             kind = "small hole" if 2 * f.Surface.Radius <= \
                 prof["max_round_hole_mm"] else "horizontal round"
         found.append({"face": f"Face{i + 1}", "kind": kind,
+                      # a hole that starts in mid-air, on this face
+                      "holes": len(f.Wires) - 1 if kind == "bridge" else 0,
                       "area": round(area, 2), "z": round(bb.ZMin, 2),
                       "span": round(span, 2),
                       "at": [round(x, 2) for x in (bb.Center.x, bb.Center.y,
                                                    bb.Center.z)]})
     return found
+
+
+def opening(s, bb, lh, sections, tol=1e-3):
+    """The span of the opening under a flat downward face: the shorter side
+    of the smallest hole in the part's section half a layer below that
+    holds the face. A ceiling cut by a hole, or split into pieces by a
+    hole-in-hole slot, bridges the whole opening, not each piece. None
+    when the face is over no closed hole (an outer overhang, a groove open
+    to a side)."""
+    z = round(bb.ZMin - lh / 2, 6)
+    if z not in sections:
+        sections[z] = [w.BoundBox for w in s.slice(V(0, 0, 1), z)]
+    holding = sorted((w for w in sections[z]
+                      if w.XMin - tol <= bb.XMin and w.XMax + tol >= bb.XMax
+                      and w.YMin - tol <= bb.YMin and w.YMax + tol >= bb.YMax),
+                     key=lambda w: w.XLength * w.YLength)
+    # The outline holds every face inside the part: a hole needs a second.
+    if len(holding) < 2:
+        return None
+    return min(holding[0].XLength, holding[0].YLength)
+
+
+def is_step(bb, flats, lh, tol=1e-3):
+    """A bridge whose ends rest on a step one to three layers below it,
+    as Body.floating_hole draws them: inside the box of the flat downward
+    faces at that height."""
+    for k in (1, 2, 3):
+        below = [b for b in flats if abs(b.ZMin - (bb.ZMin - k * lh)) < tol]
+        if below and \
+                min(b.XMin for b in below) - tol <= bb.XMin and \
+                max(b.XMax for b in below) + tol >= bb.XMax and \
+                min(b.YMin for b in below) - tol <= bb.YMin and \
+                max(b.YMax for b in below) + tol >= bb.YMax:
+            return True
+    return False
 
 
 def bed_contact(s, prof):
@@ -161,7 +213,8 @@ def walls(s, prof, budget=4000):
                     else:
                         hi = mid
                 thin.append((round(lo, 2), f"Face{i + 1}",
-                             [round(x, 2) for x in (p.x, p.y, p.z)]))
+                             [round(x, 2) for x in (p.x, p.y, p.z)],
+                             abs(n.z) > 0.9999))
     return thin, line
 
 
@@ -187,21 +240,33 @@ def check_part(name, s, prof, out):
         out("PASS", f"{name}: bed", f"{contact:.0f} mm2 on the bed")
 
     oh = overhangs(s, prof)
-    soft = ("bridge", "small hole")
+    soft = ("bridge", "small hole", "bridge step")
     hard = [o for o in oh if o["kind"] not in soft]
+    steps = [o for o in oh if o["kind"] == "bridge step"]
     sev = "WARN" if prof["supports"] else "FAIL"
     for o in oh:
+        if o["kind"] == "bridge step":
+            continue
         status = "WARN" if o["kind"] in soft else sev
         what = (f"bridge {o['span']} mm wide" if o["kind"] == "bridge"
                 else f"{o['kind']}, {o['area']} mm2")
+        if o["holes"]:
+            what += (f", {o['holes']} hole(s) starting on it in mid-air "
+                     "(Body.floating_hole)")
         out(status, f"{name}: overhang {o['face']}",
             f"{what} at z {o['z']} (centre {o['at']})")
     if not hard:
+        rest = len(oh) - len(steps)
         out("PASS", f"{name}: overhangs",
             f"none steeper than {prof['max_overhang_deg']} deg from vertical"
-            + (f"; {len(oh)} bridge(s) or small hole(s)" if oh else ""))
+            + (f"; {rest} bridge(s) or small hole(s)" if rest else "")
+            + (f"; {len(steps)} hole-in-hole step(s)" if steps else ""))
 
     thin, line = walls(s, prof)
+    # A sacrificial membrane (Body.floating_hole) is thin on purpose.
+    m = prof.get("membrane_mm")
+    membranes = [t for t in thin if m and t[3] and abs(t[0] - m) < 0.02]
+    thin = [t for t in thin if t not in membranes]
     errors = [t for t in thin if t[0] < line]
     by_face = {}
     for t in thin:
@@ -213,7 +278,9 @@ def check_part(name, s, prof, out):
             f"(min {prof['min_wall_mm']}, one line {line:.2f})")
     if not thin:
         out("PASS", f"{name}: walls",
-            f"no sampled wall under {prof['min_wall_mm']} mm")
+            f"no sampled wall under {prof['min_wall_mm']} mm"
+            + (f"; sacrificial membranes {m:g} mm thick: drill them out"
+               if membranes else ""))
     return {"part": name, "box": [bb.XLength, bb.YLength, bb.ZLength],
             "bed_contact": contact, "overhangs": oh,
             "thin": [{"thickness": t[0], "face": t[1], "at": t[2]}
@@ -257,6 +324,9 @@ def main():
         finish(f"NOT CHECKED: {path} has no [print] table", 3)
     prof = {**DEFAULTS, **data["print"]}
     prof.setdefault("min_wall_mm", round(prof["nozzle"] * 2, 2))
+    feats = {**FEATURES, **data.get("features", {})}
+    if feats["sacrificial_layer"] and not feats["hole_in_hole"]:
+        prof["membrane_mm"] = feats["sacrificial_layers"] * prof["layer_height"]
     parts_cfg = data.get("parts", {})
     print(f"profile: {path} ({prof.get('printer', 'printer not named')}, "
           f"{prof['nozzle']} mm nozzle, {prof.get('material', 'material not named')})")
@@ -287,8 +357,8 @@ def main():
             for up in AXES:
                 s = laid_out(shape, up)
                 oh = overhangs(s, prof)
-                rows.append((sum(o["area"] for o in oh
-                                 if o["kind"] not in ("bridge", "small hole")),
+                rows.append((sum(o["area"] for o in oh if o["kind"] not in
+                                 ("bridge", "small hole", "bridge step")),
                              -bed_contact(s, prof), up, s.BoundBox.ZLength))
             for area, neg_contact, up, h in sorted(rows):
                 print(f"{b.Label} up {up}: overhang {area:.0f} mm2, bed "

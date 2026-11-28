@@ -72,7 +72,25 @@ Completed work, dated, newest last, each saying where the result lives.
   height 340 -> 325 to match it, `make.sh` slices after the export. All its
   checks pass; the tray slices to 5 h 13 min, 139 g, no overhang walls.
 
+### 2026-11-28
+
+- Adopted text-to-3d-print's printing features (D-17):
+  - `Body.floating_hole` (hole-in-hole, sacrificial layer or plain) and
+    `Sketch.teardrop` in `fclib.py` (0.2.0), set by a `[features]`
+    table in the template's `freecad-project.toml`;
+  - `print_check.py` counts the steps, measures a ceiling by its
+    opening, and knows membranes;
+  - `references/printable-features.md` holds the helpers and the rest of
+    its rules; NOTICE credits it.
+- Fixed `slice_check.py` for a relative out folder.
+- `tests/run.sh`: the features on, off and as membranes, from
+  `tests/fixtures/print_features.py`, plus a slice of them. All pass.
+
 ## Next
+
+- From text-to-3d-print, still to adopt: a heat-set insert table
+  (M2-M8), corner reliefs and nut traps as helpers, and test prints that
+  write measured fits back into `[print]`.
 
 - The user's usual printer, nozzle and material, for the default
   `freecad-project.toml` (D-4, open). Known now from their OrcaSlicer

@@ -19,6 +19,16 @@ press_fit_mm = 0.05             # interference for a press fit, per side
 hole_compensation_mm = 0.15     # a printed vertical hole comes out this much
                                 # smaller in diameter: drawn this much larger
 
+# The printing features fclib's helpers add (Body.floating_hole,
+# Sketch.teardrop). Each is on unless set false here; off, the helper builds
+# the plain shape. Rebuild to apply.
+[features]
+hole_in_hole = true             # a hole starting over a cavity: bridged in layer steps
+sacrificial_layer = true        # with hole_in_hole off: a membrane to drill out instead
+teardrop = true                 # a horizontal hole gets a pointed top
+bridge_step_layers = 1          # layers per hole-in-hole step
+sacrificial_layers = 1          # layers in a membrane
+
 # How each part lies on the bed: which of its own axes faces up.
 # [parts.plate]
 # up = "+z"
