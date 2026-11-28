@@ -189,7 +189,11 @@ copy of your own, please send the improvement back.
 The skill's method (a task table, a check loop, an honest hand-off) is
 adapted from [text-to-cad](https://github.com/earthtojake/text-to-cad)
 (MIT; see [NOTICE](NOTICE)). Its FreeCAD practice comes from modelling a
-real enclosure with fully constrained sketches.
+real enclosure with fully constrained sketches. The printable features
+(hole-in-hole bridging, sacrificial layers, teardrops) and the printing
+rules in [Printable features](skills/freecad/references/printable-features.md)
+follow [text-to-3d-print](https://github.com/KevinNortier/text-to-3d-print)
+by Kevin N (MIT; see [NOTICE](NOTICE)), redrawn for FreeCAD.
 
 text-to-freecad is licensed under the
 [GNU General Public License v3.0 or later](LICENSE). You may use it for
