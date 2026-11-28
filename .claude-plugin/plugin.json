@@ -1,6 +1,6 @@
 {
   "name": "text-to-freecad",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Parametric FreeCAD 1.1 models from a conversation: PartDesign bodies of fully constrained sketches, every dimension driven by a spreadsheet, built headless and checked after every change, with 3D printing designed in when the project asks for it.",
   "author": {
     "name": "murrayhack",

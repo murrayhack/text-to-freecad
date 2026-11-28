@@ -71,7 +71,9 @@ they work:
 Projects copy the scripts (`fctools/`, D-5): a change to
 `skills/freecad/scripts/` reaches a project only through
 `new_project.py DIR --update`. Bump `VERSION` in `fclib.py` when a script's
-behaviour changes.
+behaviour changes, and the same version in `.claude-plugin/plugin.json` and
+`marketplace.json` with any change to the skill: Claude Code updates an
+installed plugin only when its version changes.
 
 ## FreeCAD facts worth knowing
 
