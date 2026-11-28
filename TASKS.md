@@ -83,6 +83,8 @@ Completed work, dated, newest last, each saying where the result lives.
   - `references/printable-features.md` holds the helpers and the rest of
     its rules; NOTICE credits it.
 - Fixed `slice_check.py` for a relative out folder.
+- The mic-stand: fctools 0.2.0 and a `[features]` table (all on; its
+  build uses no helper yet). All its checks pass, slices unchanged.
 - `tests/run.sh`: the features on, off and as membranes, from
   `tests/fixtures/print_features.py`, plus a slice of them. All pass.
 
