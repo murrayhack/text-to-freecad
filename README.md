@@ -72,7 +72,9 @@ so the skill works just as well for machined or purely digital models.
 Holes are drawn to print well. A hole that starts over a cavity, such as
 a counterbore or nut pocket printed face-down, is bridged in layer steps
 ("hole-in-hole"), or closed with a sacrificial layer to drill out. A
-horizontal hole gets a teardrop top. Each of these can be turned off in
+horizontal hole gets a teardrop top. Heat-set insert holes come from a
+table of common inserts (M2 to M8), or from your own inserts and test
+prints in the project file. Hole-in-hole and teardrops can each be turned off in
 the project's `[features]` table, and the build then draws the plain
 hole:
 
@@ -190,7 +192,7 @@ The skill's method (a task table, a check loop, an honest hand-off) is
 adapted from [text-to-cad](https://github.com/earthtojake/text-to-cad)
 (MIT; see [NOTICE](NOTICE)). Its FreeCAD practice comes from modelling a
 real enclosure with fully constrained sketches. The printable features
-(hole-in-hole bridging, sacrificial layers, teardrops) and the printing
+(hole-in-hole bridging, sacrificial layers, teardrops), the insert table and the printing
 rules in [Printable features](skills/freecad/references/printable-features.md)
 follow [text-to-3d-print](https://github.com/KevinNortier/text-to-3d-print)
 by Kevin "word bender" Nortier (MIT; see [NOTICE](NOTICE)), redrawn for

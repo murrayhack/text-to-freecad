@@ -35,7 +35,7 @@ import slice_check
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES = os.path.join(HERE, "..", "templates", "project")
 TOOLS = ["fclib.py", "run.sh", "check_model.py", "print_check.py",
-         "export.py", "snapshot.py", "slice_check.py"]
+         "export.py", "snapshot.py", "slice_check.py", "inserts.toml"]
 
 
 def version():

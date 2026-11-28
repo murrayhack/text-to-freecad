@@ -6,6 +6,7 @@ it points to. Z is up as printed.
 
 ## The helpers and `[features]`
 
+Heat-set inserts have their own helpers ([below](#heat-set-inserts)).
 Two helpers draw a feature in the shape the project asks for:
 `Body.floating_hole` and `Sketch.teardrop`. They read the `[features]`
 table of `freecad-project.toml` (found from the model's folder upwards),
@@ -125,6 +126,83 @@ On OrcaSlicer's default profile, a 5 mm horizontal hole drawn round
 showed an overhang wall 1.5 mm wide at its top. Drawn as a teardrop, all
 that was left was a 0.1 mm point.
 
+## Heat-set inserts
+
+`fclib.insert_rows` turns an insert into rows on the Dims sheet. Each
+row's note says where its number came from. `Body.insert_hole` cuts the
+holes from those rows:
+
+```python
+# dims.py
+import fclib
+ROWS = [...] + fclib.insert_rows("M3", near=__file__)
+
+# build.py
+b.insert_hole("inserts", centres=[(-D.DX, 0), (D.DX, 0)], at=D.THICK)
+```
+
+```text
+block inserts: M3x5.7 insert x 2, hole 4.15 mm, 6.7 deep
+```
+
+```text
+INSERT_HOLE   4.15  M3x5.7: maker's hole 4 + hole_compensation_mm 0.15 (inserts.toml, ASSUMED until the datasheet or a test print)
+INSERT_DEPTH  6.7   M3x5.7: length 5.7 + 1 mm for the plastic it pushes
+INSERT_LEN    5.7   INSERT_OD 4.6   INSERT_WALL 1.6
+INSERT_BOSS   =INSERT_HOLE + 2 * INSERT_WALL
+INSERT_CHAMFER 0.5  45 deg lead-in at the hole
+```
+
+- **Naming the insert.** The spec is an insert's name (`"M3x5.7"`), an
+  alias (`"M3 voron"`) or a thread (`"M3"`, which picks that thread's
+  default).
+- **The table.** `fctools/inserts.toml` holds 17 knurled inserts (the
+  ruthex and CNC Kitchen sizes), from M2 to M8 and #2-56 to 3/8-16.
+- **A second insert.** Pass `prefix="BIG"` and you get `BIG_HOLE`, and so
+  on.
+- **When the project is printed** (it has a `[print]` table): the hole is
+  the maker's figure plus `hole_compensation_mm`, and the wall is at least
+  `min_wall_mm`. When it isn't printed, the hole is the maker's figure, for
+  drilling.
+- **Depth.** The insert's length plus 1 mm, for the plastic it pushes
+  ahead. A through hole is fine too.
+- **The lead-in.** A 45 degree chamfer centres the insert.
+- **Walls.** Keep `INSERT_WALL` of plastic round the hole, and more where
+  it takes a load. `INSERT_BOSS` is the diameter of a boss that does this.
+- **Which way the hole points.** Press the insert in from the top as
+  printed when you can: the hole comes out rounder, and the insert is
+  easier to keep straight.
+
+**The person's own inserts.** Ask which inserts they have (maker, thread,
+length). Unless a datasheet confirms the table's figures, the hole stays
+ASSUMED. Put their inserts in `freecad-project.toml`:
+
+```toml
+[inserts."M3x5x5"]              # one the table lacks: every field
+thread = "M3"
+d1 = 5.0                        # knurl diameter
+d2 = 4.25                       # tip diameter
+length = 5.0
+wall = 1.3                      # least wall round the hole
+hole = 4.4                      # the maker's hole
+default = true                  # "M3" now means this one
+
+[inserts."M3x5.7"]              # one the table has: what differs
+printed_hole = 4.1              # from a test print, drawn as it is
+```
+
+- `hole` is always the maker's figure, and compensation is added to it.
+- `printed_hole` is the size a test print showed seats well: the insert
+  goes in with slight resistance before heating, and holds.
+- A hole that is too large loses far more strength than one slightly too
+  small. When unsure, go small.
+
+At the hand-off, tell the person how to install the inserts:
+- Use a soldering iron 10-20 °C above the print temperature.
+- Let the insert sink under light pressure, keeping it straight, and stop
+  when it is flush.
+- Let it cool before loading it.
+
 ## Without helpers yet
 
 These are drawn by hand with sketches and features, each dimension on the
@@ -189,6 +267,6 @@ What changes in the design, not in the slicer:
 Shrinkage (ABS, ASA, PC, PA) is compensated in the slicer's scale, not
 in the model, so the model keeps its nominal sizes.
 
-These rules, and the hole-in-hole and teardrop geometry, follow
+These rules, the insert table, and the hole-in-hole and teardrop geometry, follow
 [text-to-3d-print](https://github.com/KevinNortier/text-to-3d-print)
 (MIT; see NOTICE). The checks and the slices above are this skill's own.

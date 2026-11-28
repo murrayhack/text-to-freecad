@@ -93,6 +93,30 @@ rm "$F/freecad-project.toml"
 expect "no [print] table: nothing printed, plain holes" 0 "block hole: plain" -- \
   $RUN "$FIX/print_features.py" "$F/none.FCStd"
 
+echo "== inserts"
+I="$TMP/inserts"
+mkdir -p "$I"
+printf "$PRINT" > "$I/freecad-project.toml"
+expect "insert_hole: M3 is M3x5.7, maker's hole + compensation" 0 "M3x5.7 insert x 2, hole 4.15 mm, 6.7 deep" -- \
+  $RUN "$FIX/inserts.py" "$I/m3.FCStd" M3
+expect "insert_hole cuts the hole and its lead-in" 0 "^hole 4.15 deep 6.2" -- \
+  $RUN "$FIX/inserts.py" "$I/m3.FCStd" M3
+expect "insert_rows finds an alias" 0 "M3x5x4 insert" -- \
+  $RUN "$FIX/inserts.py" "$I/voron.FCStd" "m3 voron"
+printf "$PRINT[inserts.\"M3x5x5\"]\nthread = \"M3\"\nd1 = 5.0\nd2 = 4.25\nlength = 5.0\nwall = 1.3\nhole = 4.4\ndefault = true\n\n[inserts.\"M4x8.1\"]\nprinted_hole = 5.7\n" > "$I/freecad-project.toml"
+expect "a project's own insert is its thread's default" 0 "M3x5x5 insert x 2, hole 4.55 mm, 6 deep" -- \
+  $RUN "$FIX/inserts.py" "$I/own.FCStd" M3
+expect "printed_hole is drawn as it is" 0 "INSERT_HOLE 5.7 M4x8.1: printed_hole" -- \
+  $RUN "$FIX/inserts.py" "$I/tested.FCStd" M4
+printf '[inserts."M9"]\nhole = 9\n' > "$I/freecad-project.toml"
+expect "a new insert needs every field" 1 "needs every field" -- \
+  $RUN "$FIX/inserts.py" "$I/bad.FCStd" M3
+rm "$I/freecad-project.toml"
+expect "an unknown insert is refused" 1 "no insert 'M7'" -- \
+  $RUN "$FIX/inserts.py" "$I/bad.FCStd" M7
+expect "not printed: the maker's hole as it is" 0 "INSERT_HOLE 4.0 M3x5.7: maker's hole" -- \
+  $RUN "$FIX/inserts.py" "$I/drilled.FCStd" M3
+
 echo "== slicer"
 ORCA=${ORCASLICER:-}
 for c in /Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer orca-slicer OrcaSlicer; do

@@ -29,6 +29,12 @@ teardrop = true                 # a horizontal hole gets a pointed top
 bridge_step_layers = 1          # layers per hole-in-hole step
 sacrificial_layers = 1          # layers in a membrane
 
+# The person's heat-set inserts, when they differ from fctools/inserts.toml:
+# a new one needs thread, d1, d2, length, wall and hole (the maker's); a
+# known one takes what differs, as printed_hole from a test print.
+# [inserts."M3x5.7"]
+# printed_hole = 4.1
+
 # How each part lies on the bed: which of its own axes faces up.
 # [parts.plate]
 # up = "+z"

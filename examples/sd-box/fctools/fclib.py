@@ -41,7 +41,7 @@ import Part
 import Sketcher
 
 V = App.Vector
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 # --- Expressions ---------------------------------------------------------------
@@ -146,6 +146,103 @@ def project_settings(start):
         features.update({k: False for k, v in FEATURES.items()
                          if isinstance(v, bool)})
     return printing, features
+
+
+# --- Heat-set inserts ----------------------------------------------------------
+
+FIELDS = ("d1", "d2", "length", "wall", "hole")
+_INSERTS = {}       # prefix -> what insert_rows chose, for insert_hole's line
+
+
+def inserts(near):
+    """The insert table (inserts.toml beside fclib) with the project's
+    [inserts] table on top: an entry with every field adds an insert, a
+    partial one overrides the table's values. `hole` is the maker's
+    figure, which a printed hole adds hole_compensation_mm to;
+    `printed_hole` is the hole to draw, found by a test print, as is."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "inserts.toml"), "rb") as f:
+        table = {k: dict(v, source="inserts.toml")
+                 for k, v in tomllib.load(f)["inserts"].items()}
+    path = find_project(near)
+    if path:
+        with open(path, "rb") as f:
+            own = tomllib.load(f).get("inserts", {})
+        for k, v in own.items():
+            if k in table:
+                table[k] = {**table[k], **v, "own": sorted(v)}
+            elif all(x in v for x in FIELDS):
+                table[k] = {**v, "source": "freecad-project.toml",
+                            "own": sorted(v)}
+            else:
+                raise ValueError(
+                    f"{path}: [inserts.\"{k}\"] is not in the table, so it "
+                    f"needs every field: {', '.join(FIELDS)}")
+    return table
+
+
+def find_insert(spec, table):
+    """An insert by name, alias or thread (its default; the project's
+    default first), any case."""
+    want = spec.lower()
+    for k, v in table.items():
+        if k.lower() == want or want in (a.lower() for a in v.get("aliases", [])):
+            return k
+    for k, v in sorted(table.items(), key=lambda kv: "own" not in kv[1]):
+        if v.get("thread", "").lower() == want and v.get("default"):
+            return k
+    raise ValueError(f"no insert {spec!r}; the table has {', '.join(table)}")
+
+
+def insert_rows(spec, prefix="INSERT", near=None):
+    """Dims rows for a heat-set insert, to add to dims.ROWS:
+    PREFIX_HOLE, _DEPTH, _LEN, _OD, _WALL, _BOSS (a boss round it) and
+    _CHAMFER (the lead-in). spec is the insert's name ("M3x5.7"), an alias
+    or a thread ("M3": its default). near is a file in the project
+    (dims.py's __file__), to find freecad-project.toml: with a [print]
+    table the hole is the maker's plus hole_compensation_mm, as printed
+    vertical holes shrink (or the project's printed_hole, from a test
+    print), and the wall at least min_wall_mm. The notes
+    say where each number came from; a figure no one has checked against
+    the insert in hand is ASSUMED."""
+    near = near or os.path.join(os.getcwd(), "dims.py")
+    table = inserts(near)
+    key = find_insert(spec, table)
+    ins = table[key]
+    printing, _ = project_settings(near)
+    own = ins.get("own", [])
+    tested = "the project's [inserts] table"
+    src = tested if own else ins["source"]
+    unchecked = (f"{src}, ASSUMED until the datasheet or a test print"
+                 if "hole" not in own else src)
+    if "printed_hole" in own:
+        hole = ins["printed_hole"]
+        why = f"{key}: printed_hole, from {tested} (a test print)"
+    elif printing is not None:
+        comp = float(printing.get("hole_compensation_mm", 0.15))
+        hole = round(ins["hole"] + comp, 3)
+        why = (f"{key}: maker's hole {ins['hole']:g} + hole_compensation_mm "
+               f"{comp:g} ({unchecked})")
+    else:
+        hole, why = ins["hole"], f"{key}: maker's hole ({unchecked})"
+    depth = ins.get("depth", round(ins["length"] + 1, 3))
+    wall = ins["wall"]
+    if printing is not None:
+        nozzle = float(printing.get("nozzle", 0.4))
+        wall = max(wall, float(printing.get("min_wall_mm", 2 * nozzle)))
+    _INSERTS[prefix] = (key, hole, depth)
+    return [
+        (f"{prefix}_HOLE", hole, why),
+        (f"{prefix}_DEPTH", depth,
+         f"{key}: from {tested}" if "depth" in own else
+         f"{key}: length {ins['length']:g} + 1 mm for the plastic it pushes"),
+        (f"{prefix}_LEN", ins["length"], f"{key}: length ({src})"),
+        (f"{prefix}_OD", ins["d1"], f"{key}: knurl diameter ({src})"),
+        (f"{prefix}_WALL", wall, f"{key}: least wall round the hole ({src})"),
+        (f"{prefix}_BOSS", f"={prefix}_HOLE + 2 * {prefix}_WALL",
+         "a boss round the insert"),
+        (f"{prefix}_CHAMFER", 0.5, "45 deg lead-in at the hole"),
+    ]
 
 
 # --- The model -----------------------------------------------------------------
@@ -467,6 +564,30 @@ class Body:
                                      reversed=up))
         print(f"{self.name} {label}: {how}")
         return feats
+
+    def insert_hole(self, label, prefix="INSERT", centres=((0, 0),),
+                    plane="XY", at=0, reversed=False):
+        """Holes for the heat-set insert insert_rows(spec, prefix) put on
+        the sheet, one at each (x, y) in centres: PREFIX_HOLE across,
+        PREFIX_DEPTH deep, with a 45 degree lead-in PREFIX_CHAMFER deep.
+        Like pocket(), it cuts from a sketch at offset `at` on `plane`,
+        against the plane's normal unless reversed."""
+        P = Sheet(self.m.sheet.Name)
+        hole, depth, cham = (getattr(P, f"{prefix}_{k}")
+                             for k in ("HOLE", "DEPTH", "CHAMFER"))
+        s = self.sketch(label, plane, offset=at)
+        for i, (x, y) in enumerate(centres):
+            s.circle(hole, x, y, f"{label}{i}")
+        f = self.pocket(label, s, depth, reversed=reversed)
+        s = self.sketch(f"{label}_lead", plane, offset=at)
+        for i, (x, y) in enumerate(centres):
+            s.circle(hole + 2 * cham, x, y, f"{label}_lead{i}")
+        lead = self.pocket(f"{label}_lead", s, cham, reversed=reversed,
+                           taper=-45)
+        key = _INSERTS.get(prefix, ("insert",))[0]
+        print(f"{self.name} {label}: {key} insert x {len(centres)}, hole "
+              f"{self.m.ev(hole):g} mm, {self.m.ev(depth):g} deep")
+        return [f, lead]
 
     @property
     def shape(self):

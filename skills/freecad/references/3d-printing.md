@@ -72,10 +72,11 @@ overhangs, which way the layers run, and where the part is weak.
   oval with a sagging top; for a precise one, drill or ream it, or make it
   vertical. Screws: M3 clearance 3.4 mm, M3 tapped into plastic 2.5-2.8 mm,
   M2.5 clearance 2.9 mm, plus compensation.
-- **Heat-set inserts.** The hole is the insert maker's figure (often its
-  outer diameter less 0.1-0.2 mm), 0.5-1 mm deeper than the insert for the
-  plastic it pushes ahead, with at least 1.5-3 mm of wall round it. Mark
-  the hole ASSUMED until the insert's datasheet is in hand.
+- **Heat-set inserts.** `fclib.insert_rows` puts the insert's hole,
+  depth, wall and boss on the sheet from a table of common inserts, and
+  `Body.insert_hole` cuts them ([Printable features](printable-features.md#heat-set-inserts)).
+  Ask which inserts the person has; the table's figures stay ASSUMED until
+  the insert's datasheet or a test print.
 - **Fits between printed parts.** Sliding: `clearance_mm` per side (0.2 mm;
   0.3 mm for a loose fit, 0.15 mm for a snug one). A lid held by friction
   but taken off by hand: 0.1-0.15 mm per side. Press: `press_fit_mm` of

@@ -88,11 +88,15 @@ Completed work, dated, newest last, each saying where the result lives.
 - `tests/run.sh`: the features on, off and as membranes, from
   `tests/fixtures/print_features.py`, plus a slice of them. All pass.
 
+- Heat-set inserts (D-18): `fctools/inserts.toml`, `fclib.insert_rows`
+  and `Body.insert_hole` (fclib 0.3.0), a project's `[inserts]` table,
+  docs in `printable-features.md`; tests from `tests/fixtures/inserts.py`.
+
 ## Next
 
-- From text-to-3d-print, still to adopt: a heat-set insert table
-  (M2-M8), corner reliefs and nut traps as helpers, and test prints that
-  write measured fits back into `[print]`.
+- From text-to-3d-print, still to adopt: corner reliefs and nut traps as
+  helpers, and test prints that write measured fits back into `[print]`
+  and `[inserts]`.
 
 - The user's usual printer, nozzle and material, for the default
   `freecad-project.toml` (D-4, open). Known now from their OrcaSlicer

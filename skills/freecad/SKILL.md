@@ -22,6 +22,7 @@ it, and checks run on what it builds.
 | **Edit a model built this way** | `dims.py` for a number, `build.py` for a feature, then `sh make.sh` | [Parameters](references/parameters.md) |
 | **A 3D-printed part** | `freecad-project.toml`'s `[print]` table, read *before* the first sketch | [3D printing](references/3d-printing.md) |
 | **A hole over a cavity, a horizontal hole, a nut trap, a split** | `Body.floating_hole` (hole-in-hole), `Sketch.teardrop`; each can be turned off in `[features]` | [Printable features](references/printable-features.md) |
+| **A heat-set insert** | `fclib.insert_rows("M3", near=__file__)` in `dims.py`, `Body.insert_hole` in `build.py`; the person's own inserts in `[inserts]` | [Printable features](references/printable-features.md#heat-set-inserts) |
 | **Slice it with the person's printer profile** | Their OrcaSlicer project: `new_project.py DIR --slicer PROJECT.3mf`, then `slice_check.py` (make.sh runs it) | [3D printing](references/3d-printing.md#slice-it) |
 | **A profile no library call draws** | `Sketch.outline` (corners with radii), or geometry plus `c()`, `dim()` and `full()` | [Sketches](references/sketches.md#custom-profiles) |
 | **Check a model, any `.FCStd`** | `sh <tools>/run.sh <tools>/check_model.py model.FCStd` | [Checks](references/checks.md) |

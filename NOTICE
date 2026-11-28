@@ -32,7 +32,8 @@ https://github.com/earthtojake/text-to-cad, used under its MIT License:
   USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The printable features (hole-in-hole bridging, sacrificial layers,
-teardrops) and the design rules in references/printable-features.md follow
+teardrops), the heat-set insert table in scripts/inserts.toml and the
+design rules in references/printable-features.md follow
 text-to-3d-print, https://github.com/KevinNortier/text-to-3d-print,
 rewritten for FreeCAD, used under its MIT License:
 

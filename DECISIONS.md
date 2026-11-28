@@ -285,3 +285,30 @@ as overhang walls at their heights (the hole's outline over each step),
 so the reference says that is expected, rather than claiming the slicer
 sees no difference. Building the test turned up an unrelated bug, fixed
 here too: `slice_check.py` failed when the out folder was a relative path.
+
+### D-18: Heat-set inserts from a table, onto the sheet
+2026-11-28 · User (add the insert table next); Claude's design · **Active**
+
+Before, an insert hole was a row someone worked out by hand: "the maker's
+figure, often its outer diameter less 0.1-0.2 mm, ASSUMED". The mic-stand
+guessed 4.6 mm for an M3 insert 5 mm across. Now `fctools/inserts.toml`
+holds text-to-3d-print's table of 17 knurled inserts (MIT; NOTICE).
+`fclib.insert_rows(spec, prefix, near)` turns one into rows on the Dims
+sheet (hole, depth, length, outer diameter, wall, boss, lead-in), each
+with a note saying where it came from. `Body.insert_hole` cuts the holes
+and a 45 degree lead-in from those rows.
+
+Rows, not a helper with numbers inside, so the insert is spreadsheet-driven
+like every other dimension, and a person can change a cell in FreeCAD.
+
+A printed hole is the maker's figure plus the project's
+`hole_compensation_mm`, the same rule as every printed vertical hole here,
+rather than text-to-3d-print's separate insert oversize. A project's
+`[inserts]` table either adds an insert (every field) or overrides one:
+- `hole` is always the maker's figure;
+- `printed_hole` is a size from a test print, drawn as it is.
+
+The two are separate keys because one key meant two things, depending on
+whether the entry was new. A project insert marked `default` wins its
+thread. The table's figures are not re-checked here, so its notes stay
+ASSUMED until a datasheet or a test print.
