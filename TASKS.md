@@ -120,8 +120,9 @@ Completed work, dated, newest last, each saying where the result lives.
   `print_check.py` and `slice_check.py`; tested on the upright T.
 - `print_check.py` judges a flat skin by layers (D-24), from paperpod-mini's
   board layer; `tests/fixtures/skin.py`.
-- paperpod-mini put on fctools 0.4.1 (in that repo: `cad/fctools/`,
-  `cad/freecad-project.toml`, `cad/slicer/BMO.3mf`, its `make.sh`).
+- paperpod-mini put on fctools 0.4.1, on its branch `cad-checks` (its
+  D-206): `cad/fctools/`, `cad/freecad-project.toml` (its `[slicer]` names
+  the user's root `BMO.3mf`, not in git), its `make.sh`.
 
 ## Next
 
