@@ -41,7 +41,7 @@ import Part
 import Sketcher
 
 V = App.Vector
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 
 
 # --- Expressions ---------------------------------------------------------------
@@ -295,8 +295,8 @@ class Model:
         return float(q.Value) if hasattr(q, "Value") else float(q)
 
     def body(self, name, solids=1):
-        """A PartDesign body. It must be one solid: a feature that would
-        leave a piece standing apart (a pad touching nothing) fails. A part
+        """A PartDesign body. Finished, it must be one solid: save() refuses
+        a body with a piece standing apart (a pad touching nothing). A part
         meant to be several pieces says how many, `solids=2`."""
         return Body(self, name, solids)
 
@@ -314,21 +314,19 @@ class Model:
         for o in self.doc.Objects:
             if "Invalid" in o.State or "Error" in o.State:
                 out.append(f"{o.Label}: failed to recompute ({', '.join(o.State)})")
-                if "multiple solids" in o.getStatusString():
-                    out.append(
-                        f"{o.Label}: its result is a piece standing apart "
-                        "from the rest of the part, touching nothing. Make "
-                        "it stand on the part's material, as printed; if the "
-                        "part is meant to be separate pieces, say how many: "
-                        "m.body(name, solids=N)")
             if o.TypeId == "Sketcher::SketchObject":
                 out += [f"{o.Label}: {p}" for p in sketch_problems(o)]
             if o.TypeId == "PartDesign::Body" and not o.Shape.isNull():
                 want = getattr(o, "Solids", 1)
                 got = len(o.Shape.Solids)
                 if got != want:
-                    out.append(f"{o.Label}: {got} solid(s), not {want}: "
-                               + pieces(o.Shape))
+                    out.append(
+                        f"{o.Label}: {got} solid(s), not {want}: "
+                        + pieces(o.Shape) + ". A piece touching nothing "
+                        "prints in the air: make it stand on the part's "
+                        "material, as printed; if the part is meant to be "
+                        "separate pieces, say how many: m.body(name, "
+                        "solids=N)")
         return out
 
     def save(self):
@@ -421,10 +419,11 @@ class Body:
         self.doc = model.doc
         self.body = self.doc.addObject("PartDesign::Body", name)
         self.body.Label = name
-        # FreeCAD's default lets a feature add a second, separate solid
-        # without complaint: a lip standing on nothing then exports as a
-        # loose piece. One solid unless the part says otherwise.
-        self.body.AllowCompound = solids != 1
+        # FreeCAD lets a feature add a second, separate solid without
+        # complaint: a lip standing on nothing exports as a loose piece.
+        # Pieces may stand apart while the part is built (feet padded
+        # before the plate that joins them), so save() counts the finished
+        # body's solids: one, unless the part says otherwise.
         if solids != 1:
             self.body.addProperty("App::PropertyInteger", "Solids", "fclib",
                                   "How many separate pieces this part is")

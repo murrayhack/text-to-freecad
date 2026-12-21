@@ -227,8 +227,10 @@ def read_mesh(path):
     return pts, facets, bb
 
 
-def job(project, mesh, label, bed_centre, extruder, dest):
-    """A copy of the project with the part in place of its model."""
+def job(project, mesh, label, bed_centre, extruder, dest, supports=False):
+    """A copy of the project with the part in place of its model; with
+    supports, support on for this part alone, as a person sets it on one
+    object in OrcaSlicer."""
     pts, facets, bb = read_mesh(mesh)
     c = ((bb.XMin + bb.XMax) / 2, (bb.YMin + bb.YMax) / 2,
          (bb.ZMin + bb.ZMax) / 2)
@@ -252,12 +254,20 @@ def job(project, mesh, label, bed_centre, extruder, dest):
     with zipfile.ZipFile(project) as zi:
         head = zi.read("3D/3dmodel.model").decode()
         head = head[:head.index("<resources")]
-        plate = re.findall(r'<metadata key="(?:plater_id|plater_name|locked|'
+        # The part goes on one plate: the project's first, whatever
+        # number of plates it was saved with.
+        conf = zi.read("Metadata/model_settings.config").decode() \
+            if "Metadata/model_settings.config" in zi.namelist() else ""
+        first = re.search(r"<plate>.*?</plate>", conf, flags=re.S)
+        plate = re.findall(r'<metadata key="(?:plater_name|locked|'
                            r'filament_map_mode|filament_maps)"[^>]*/>',
-                           zi.read("Metadata/model_settings.config").decode()
-                           if "Metadata/model_settings.config"
-                           in zi.namelist() else "")
+                           first.group(0) if first else "")
+        plate.insert(0, '<metadata key="plater_id" value="1"/>')
         kept = {n: zi.read(n) for n in KEEP if n in zi.namelist()}
+    if "Metadata/filament_sequence.json" in kept:
+        seq = json.loads(kept["Metadata/filament_sequence.json"])
+        kept["Metadata/filament_sequence.json"] = json.dumps(
+            {"plate_1": seq.get("plate_1", {})}).encode()
     # A sliced project's slice info also holds its plates' results, for a
     # model no longer there: keep the header (the version) alone.
     if "Metadata/slice_info.config" in kept:
@@ -272,12 +282,13 @@ def job(project, mesh, label, bed_centre, extruder, dest):
     settings = (f'<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'
                 f'  <object id="2">\n    <metadata key="name" value="{label}"/>\n'
                 f'    <metadata key="extruder" value="{extruder}"/>\n'
+                + ('    <metadata key="enable_support" value="1"/>\n'
+                   if supports else '') +
                 f'    <part id="1" subtype="normal_part">\n'
                 f'      <metadata key="name" value="{label}"/>\n'
                 f'      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 '
                 f'0 0 1"/>\n    </part>\n  </object>\n  <plate>\n'
-                + "".join(f"    {m}\n" for m in plate or
-                          ['<metadata key="plater_id" value="1"/>']) +
+                + "".join(f"    {m}\n" for m in plate) +
                 f'    <model_instance>\n      <metadata key="object_id" '
                 f'value="2"/>\n      <metadata key="instance_id" value="0"/>\n'
                 f'    </model_instance>\n  </plate>\n</config>\n')
@@ -458,7 +469,9 @@ def shown(path):
 
 def check_part(label, mesh, project, p, prof, extruder, orca, folder):
     dest = os.path.join(folder, f"{label}.3mf")
-    job(project, mesh, label, p["bed_centre"], extruder, dest)
+    # [parts.NAME] supports = true: this part is sliced with support on.
+    own = prof["supports"] and not p["supports"]
+    job(project, mesh, label, p["bed_centre"], extruder, dest, supports=own)
     work = os.path.abspath(os.path.join(folder, f".{label}"))
     os.makedirs(work, exist_ok=True)
     # OrcaSlicer leaves a log where it runs: in the work folder, removed.
@@ -511,10 +524,16 @@ def check_part(label, mesh, project, p, prof, extruder, orca, folder):
 
     sup = regions([s for s in segs if s[0] in SUPPORT], lh, gap=3.0)
     sev = "WARN" if prof.get("supports", False) else "FAIL"
-    for g in sup:
-        out(sev, f"{label}: support", place(g))
+    if sup and own:
+        # Asked for on this part alone: counted, not warned one by one.
+        big = max(sup, key=lambda g: (g[4] - g[2]) * (g[5] - g[3]))
+        out("PASS", f"{label}: support", f"{len(sup)} region(s), as "
+            f"[parts] supports = true asks; the largest {place(big)}")
+    else:
+        for g in sup:
+            out(sev, f"{label}: support", place(g))
     if not sup:
-        out("PASS", f"{label}: support", "none" if p["supports"] else
+        out("PASS", f"{label}: support", "none" if p["supports"] or own else
             "none (support is off in the process)")
 
 
@@ -576,9 +595,12 @@ def main():
         finish(f"NOT CHECKED: no exported 3MF or STL in {a.out_dir}")
     folder = os.path.join(a.out_dir, "SLICE")
     os.makedirs(folder, exist_ok=True)
+    parts = cfg.get("parts", {})
     for label in sorted(meshes):
-        check_part(label, meshes[label], project, p, prof, filament, orca,
-                   folder)
+        part_prof = {**prof, "supports": parts.get(label, {}).get(
+            "supports", prof.get("supports", False))}
+        check_part(label, meshes[label], project, p, part_prof, filament,
+                   orca, folder)
     finish()
 
 

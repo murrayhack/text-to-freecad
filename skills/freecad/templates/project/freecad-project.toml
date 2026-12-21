@@ -12,6 +12,8 @@ material = "PLA"
 build_volume = [256, 256, 256]  # mm, X Y Z
 max_overhang_deg = 45           # from vertical, printed without support
 max_bridge_mm = 10              # a flat ceiling this wide bridges
+# max_ledge_mm = 0.9            # default: an overhang sticking out this far
+                                # or less prints as drawn, 2 x nozzle x 1.125
 supports = false                # false: design so no part needs them
 # min_wall_mm = 0.8             # default: two lines, 2 x nozzle
 clearance_mm = 0.2              # a sliding fit between two printed parts, per side
@@ -38,6 +40,7 @@ sacrificial_layers = 1          # layers in a membrane
 # How each part lies on the bed: which of its own axes faces up.
 # [parts.plate]
 # up = "+z"
+# supports = true               # this part alone printed on supports
 
 # The person's slicer profile: an OrcaSlicer project (.3mf) saved with their
 # printer, process and filament selected, copied into slicer/ (its model is

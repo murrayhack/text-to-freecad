@@ -26,6 +26,7 @@ hole_compensation_mm = 0.15     # a printed vertical hole comes out this much
 
 [parts.bracket]
 up = "+z"                       # which of the part's own axes faces up on the bed
+# supports = true               # this part alone printed on supports
 ```
 
 `print_check.py` and `export.py --laid-out` read it, found from the model's
@@ -51,6 +52,13 @@ overhangs, which way the layers run, and where the part is weak.
   across them. A cosmetic face goes up or to a side, not on the bed.
   Record it: `[parts.<label>] up = "..."`. `print_check.py --candidates`
   ranks the six axis orientations by overhang and bed contact.
+- **A part printed on supports** says so in its own entry,
+  `[parts.<label>] supports = true`, when the person prints it that way
+  (a small cap's flange, a part with a floor over the bed). Its overhangs
+  then warn instead of failing, and `slice_check.py` slices it with
+  support on for that part alone, as a person sets it on one object in
+  OrcaSlicer; the other parts stay without. Design for no supports first:
+  this records how a part is printed, not a way past the check.
 - **Walls** at least `min_wall_mm` (two lines, 0.8 mm), better three or
   four lines (1.2-1.6 mm) for anything that takes a load. A wall thinner
   than one line (0.45 mm) does not print. Make wall thicknesses multiples
@@ -125,8 +133,9 @@ Each part is turned as its `up` says and lowered onto the bed, then:
 | `bed` | area flat on the bed: none fails (it stands on an edge or a point), under 10% of its footprint warns (a brim, or another orientation) |
 | `pieces` | a part declared as several pieces (`m.body(name, solids=N)`): each must start on the bed. One that starts higher prints in the air, and the line gives its volume and place |
 | `solids` | a body that is not the one solid (or the pieces) it should be: each piece's volume and place on the bed, and whether it touches anything. Then `NOT CHECKED` |
-| `overhang FaceN` | a downward face steeper than `max_overhang_deg`, not on the bed: an `overhang`, a `ceiling` (flat, over an opening wider than `max_bridge_mm`), a `horizontal round` (a hole wider than 8 mm; a convex round, a fillet on a bottom edge, is an `overhang`); an error with `supports = false`, a warning with `supports = true`. A `bridge` (flat, narrower) and a `small hole` (horizontal, up to 8 mm) warn; a bridge with a hole starting on it says so. Hole-in-hole steps are counted in the `overhangs` line, not warned |
-| `wall FaceN` | sampled thickness under `min_wall_mm` (warning) or under one line, nozzle x 1.125 (error), with the thinnest place found. A sacrificial membrane, when `[features]` makes them, is named in the `walls` line instead |
+| `overhang FaceN` | a downward face steeper than `max_overhang_deg`, not on the bed: an `overhang`, a `ceiling` (flat, over an opening wider than `max_bridge_mm`), a `horizontal round` (a hole wider than 8 mm; a convex round, a fillet on a bottom edge, is an `overhang`); an error with `supports = false`, a warning with `supports = true`. A `bridge` (flat, narrower), a `small hole` (horizontal, up to 8 mm) and a `ledge` warn. A ledge is an overhang, however steep, that sticks out no further than `max_ledge_mm` (default 2 line widths, 0.9 mm for a 0.4 nozzle) past the part under it: a hook's groove, a small fillet on the bed edge. It is held along the wall it comes out of and prints as drawn; a bridge with a hole starting on it says so. Hole-in-hole steps are counted in the `overhangs` line, not warned |
+| `wall FaceN` | sampled thickness under `min_wall_mm` (warning) or under one line, nozzle x 1.125 (error), with the thinnest place found |
+| `skin FaceN` | a flat skin, measured up through it (the bottom of a blind hole, a floor), under `min_wall_mm`: it prints in layers, so under one layer is an error and otherwise a warning, with its layer count. A sacrificial membrane, when `[features]` makes them, is named in the `walls` line instead |
 
 The last line leads with the state: `OK` (exit 0; warnings may remain),
 `FAILED` (exit 1), `NOT CHECKED` (exit 3: no profile, a part that did not

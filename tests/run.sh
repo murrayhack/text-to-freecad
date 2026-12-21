@@ -59,10 +59,24 @@ expect "print_check ranks the T upside down first" 0 "tee up -z: overhang 0 mm2"
 printf '[parts.tee]\nup = "-z"\n' >> "$TMP/print/freecad-project.toml"
 expect "print_check passes the T upside down" 0 "^OK" -- \
   $RUN "$TOOLS/print_check.py" "$TMP/print/bad.FCStd" --part tee
+$RUN "$FIX/skin.py" "$TMP/print/skin.FCStd" 0.3 >/dev/null
+expect "print_check warns a flat skin 1.5 layers thick" 0 \
+  "WARN block: skin .* 0.3 mm thick .*1.5 layers" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/print/skin.FCStd" --part block
+$RUN "$FIX/skin.py" "$TMP/print/skin.FCStd" 0.1 >/dev/null
+expect "print_check fails a flat skin under one layer" 1 \
+  "FAIL block: skin .* 0.1 mm thick" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/print/skin.FCStd" --part block
+mkdir -p "$TMP/sup"
+cp "$TMP/print/bad.FCStd" "$TMP/sup/"
+printf '[print]\nnozzle = 0.4\nbuild_volume = [256, 256, 256]\n[parts.tee]\nsupports = true\n' > "$TMP/sup/freecad-project.toml"
+expect "print_check: a part on supports warns its ceilings" 0 \
+  "tee: printed with its \+z up, on supports" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/sup/bad.FCStd" --part tee
 
 mkdir -p "$TMP/float"
 cp "$TMP/print/freecad-project.toml" "$TMP/float/"
-expect "save refuses a pad touching nothing" 1 "ring.*a piece standing apart" -- \
+expect "save refuses a pad touching nothing" 1 "lid: 2 solid\\(s\\), not 1: .*z 4.5..6.5, touching nothing" -- \
   $RUN "$FIX/floating.py" "$TMP/float/one.FCStd"
 [ -f "$TMP/float/one.FCStd" ] && { echo "FAIL save wrote the floating pad"; failures=$((failures + 1)); }
 $RUN "$FIX/floating.py" "$TMP/float/two.FCStd" pieces >/dev/null
@@ -85,6 +99,13 @@ expect "print_check: a bottom-edge round is an overhang" 1 \
 expect "print_check: the hole beside it is still a small hole" 1 \
   "WARN block: overhang .* small hole" -- \
   $RUN "$TOOLS/print_check.py" "$TMP/print/rounded.FCStd"
+$RUN "$FIX/ledges.py" "$TMP/print/ledges.FCStd" >/dev/null
+expect "print_check: a 0.6 mm shelf is a ledge" 0 \
+  "WARN short: overhang .* ledge, .* sticking out 0.6 mm" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/print/ledges.FCStd" --part short
+expect "print_check: a 4 mm shelf is an overhang" 1 \
+  "FAIL deep: overhang .* ceiling, " -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/print/ledges.FCStd" --part deep
 
 rm "$TMP/print/freecad-project.toml"
 expect "print_check without a profile is not checked" 3 "NOT CHECKED" -- \
@@ -166,6 +187,10 @@ else
   printf '[slicer]\nproject = "slicer/default.3mf"\n' >> "$S/freecad-project.toml"
   expect "slice_check warns the upright T's overhang walls" 0 "WARN tee: overhang wall" -- \
     $RUN "$TOOLS/slice_check.py" "$S/out" --part tee --profile "$S/freecad-project.toml"
+  printf '[parts.tee]\nsupports = true\n' | cat "$S/freecad-project.toml" - > "$S/sup.toml"
+  expect "slice_check: [parts] supports slices the T with support" 0 \
+    "PASS tee: support - [0-9]+ region\(s\), as \[parts\] supports = true asks" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --part tee --profile "$S/sup.toml"
   [ -f "$S/out/SLICE/tee.gcode" ] || { echo "FAIL slice_check kept no G-code"; failures=$((failures + 1)); }
   sed 's/^nozzle = 0.4/nozzle = 0.6/' "$S/freecad-project.toml" > "$S/wrong.toml"
   expect "slice_check fails a profile that disagrees" 1 "FAIL profile .*nozzle 0.4 mm, \[print\] says 0.6" -- \
@@ -175,6 +200,10 @@ else
     sh -c "cd '$S' && $RUN '$TOOLS/slice_check.py' out --part block --profile freecad-project.toml"
   expect "slice_check: hole-in-hole steps do not start in mid-air" 0 "WARN block: overhang wall" -- \
     $RUN "$TOOLS/slice_check.py" "$S/out" --part block --profile "$S/freecad-project.toml"
+  python3 "$FIX/two_plates.py" "$S/slicer/default.3mf" "$S/slicer/plates.3mf"
+  sed 's#slicer/default.3mf#slicer/plates.3mf#' "$S/freecad-project.toml" > "$S/plates.toml"
+  expect "slice_check takes a project of several plates" 0 "PASS block: sliced" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --part block --profile "$S/plates.toml"
   $RUN "$TOOLS/export.py" "$TMP/float/two.FCStd" "$S/out" --formats 3mf --laid-out >/dev/null
   expect "slice_check fails a piece starting in mid-air" 1 "FAIL lid: starts in mid-air - z 4.[6-8]" -- \
     $RUN "$TOOLS/slice_check.py" "$S/out" --part lid --profile "$S/freecad-project.toml"

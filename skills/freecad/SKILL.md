@@ -123,11 +123,12 @@ PASS
 - **`m.save()` refuses** a model in which any sketch is not fully
   constrained, has a conflicting, redundant or malformed constraint, or any
   feature fails: it prints each problem and writes nothing.
-- **A body is one solid.** fclib turns off FreeCAD's *Allow Compound*, so a
-  feature that would leave a piece standing apart (a pad touching nothing,
-  a pocket cutting the part in two) fails the build, and `m.save()` says
-  which. A part meant to be several pieces says how many:
-  `m.body("straps", solids=2)`.
+- **A body is one solid.** FreeCAD lets a pad touching nothing add a second
+  solid without complaint. `m.save()` counts each finished body's solids
+  and refuses a piece standing apart (or a pocket cutting the part in two),
+  with each piece's volume and place. Pieces may stand apart while the
+  part is built (feet before the plate that joins them). A part meant to
+  be several pieces says how many: `m.body("straps", solids=2)`.
 - **Build on base planes with offsets** (`b.sketch("rim", "XY",
   offset=D.THICK)`), not on faces: a face's name changes when an earlier
   feature does (the topological naming problem).

@@ -109,7 +109,24 @@ Completed work, dated, newest last, each saying where the result lives.
     (build, both checks, sliced), a fillet beside a hole from
     `tests/fixtures/rounded.py`. All pass.
 
+- The ledge rule (D-20), fclib 0.4.1: `print_check.py` warns an overhang
+  sticking out no further than `max_ledge_mm` instead of failing it;
+  paperpod-mini's hook grooves and lid edge now warn.
+  `tests/fixtures/ledges.py` holds a 0.6 mm ledge and a 4 mm ceiling.
+- fclib checks the solid count at save, not per feature (D-21): paperpod-mini
+  joins pieces built apart.
+- `slice_check.py` slices with a project of several plates (D-22).
+- `[parts.NAME] supports = true` (D-23): one part printed on supports, in
+  `print_check.py` and `slice_check.py`; tested on the upright T.
+- `print_check.py` judges a flat skin by layers (D-24), from paperpod-mini's
+  board layer; `tests/fixtures/skin.py`.
+- paperpod-mini put on fctools 0.4.1 (in that repo: `cad/fctools/`,
+  `cad/freecad-project.toml`, `cad/slicer/BMO.3mf`, its `make.sh`).
+
 ## Next
+
+- `print_check.py`: judge a flat shelf on a part's outside (over no closed
+  opening) by how far it sticks out, not as a bridge (D-20).
 
 - From text-to-3d-print, still to adopt: corner reliefs and nut traps as
   helpers, and test prints that write measured fits back into `[print]`

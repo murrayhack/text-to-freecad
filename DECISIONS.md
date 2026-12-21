@@ -314,7 +314,7 @@ thread. The table's figures are not re-checked here, so its notes stay
 ASSUMED until a datasheet or a test print.
 
 ### D-19: A body is one solid, and the checks get run in every project
-2026-12-21 · User (adopt the paperpod-mini lid report's recommendations; make the G-code check cheap or optional); Claude's design · **Active**
+2026-12-21 · User (adopt the paperpod-mini lid report's recommendations; make the G-code check cheap or optional); Claude's design · **Active**; Allow Compound off superseded by D-21
 
 paperpod-mini's redesigned lid printed with its lip as loose strings over
 the lid. The lip had been placed relative to the front shell, 0.15 mm inside
@@ -353,3 +353,84 @@ What changed (fclib 0.4.0):
   - It has the rule that every feature stands on its own part's material,
     as printed (also in `partdesign.md`).
   - `checks.md` says that finding material is not finding it attached.
+
+### D-20: A short overhang is a ledge, a warning
+2026-12-21 · User (the hook grooves and the lid's edge "print perfectly"; add the ledge rule); Claude's design · **Active**
+
+`print_check.py` failed two features on paperpod-mini that the user prints
+cleanly:
+- the front shell's hook grooves, flat 90 degree ceilings that stick out
+  about half a millimetre from the wall they are cut into;
+- the lid's 1.5 mm fillet on the bed edge, whose part steeper than
+  45 degrees is the first 0.44 mm.
+
+It judged any downward face steeper than `max_overhang_deg` as needing
+support, however little it sticks out. A groove's ceiling was also measured
+against the shell's whole inside, so it was taken for a 73.6 mm ceiling.
+
+Now `print_check.py` measures how far an overhang sticks out past the
+part's section half a layer below it. It takes the corners, edge middles
+and centres of the face's steep triangles. Up to `max_ledge_mm` the
+overhang is a `ledge`, a warning. The setting is in `[print]`, and its
+default is 2 line widths (0.9 mm for a 0.4 nozzle): a slicer prints a line
+or two over air, held by the wall beside it. A 4 mm shelf still fails, and
+so does a 3 mm bed-edge fillet.
+
+Not covered yet: a flat shelf on a part's outside, over no closed opening,
+is still called a "bridge" by its narrower side (a warning). It is held on
+one side only, so it should be judged by how far it sticks out.
+
+### D-21: The solid count is checked when the model is saved, not per feature
+2026-12-21 · Claude, found putting paperpod-mini on the rule · **Active** (supersedes D-19's Allow Compound off)
+
+D-19 turned off Allow Compound on every body, so a feature that left a
+second solid failed at once. paperpod-mini builds some parts from pieces a
+later feature joins: feet padded before the plate over them, columns
+before their beam, a strap before the bar it hangs from. Four features
+failed, although every finished body was the one solid it should be.
+
+So fclib leaves Allow Compound as FreeCAD sets it. `m.save()` counts each
+finished body's solids against its `solids=N` (1 by default) and refuses
+a mismatch, giving each piece's volume and place. The floating lid lip is
+still refused at the build, only at the save rather than at its feature.
+
+### D-22: slice_check puts the part on the project's first plate only
+2026-12-21 · Claude, found slicing paperpod-mini with the user's BMO.3mf · **Active**
+
+A person's working project often has several plates. paperpod-mini's
+`BMO.3mf` has 15. `slice_check.py` copied every plate's metadata into its
+one-plate job, and the filament sequence for all 15 too, so Orca refused
+every part ("invalid plate index"). Now the job takes the first plate's
+settings, numbered 1, and that plate's filament sequence. The project's
+printer, process and filament settings are project-wide and unchanged.
+`tests/fixtures/two_plates.py` makes the test's project two plates.
+
+### D-23: A part can be printed on supports, in its own [parts] entry
+2026-12-21 · User (the caps, the ESP holder and the board layer "are printed with support"); Claude's design · **Active**
+
+`supports` was project-wide, in `[print]`. paperpod-mini prints most parts
+without supports and a few with them. Now `[parts.NAME] supports = true`
+marks one part as printed on supports:
+- `print_check.py` warns its overhangs instead of failing them, and says
+  "on supports";
+- `slice_check.py` slices it with `enable_support` set on that object
+  alone, as a person sets it on one object in OrcaSlicer, and reports its
+  support regions as asked for.
+
+The project's process stays the person's, supports off. The `[print]`
+table still has to agree with it, and every other part is checked without
+supports. The guidance is to design for no supports first: the entry
+records how a part is printed, not a way past the check.
+
+### D-24: A flat skin is judged by layers, not lines
+2026-12-21 · Claude, found on paperpod-mini's board layer · **Active**
+
+`print_check.py` failed paperpod-mini's board layer for a "wall" 0.3 mm
+thick. It is the skin the charger clamp's blind pilots leave on the bed,
+measured up through it. A vertical wall prints in lines across it, so one
+thinner than a line is not there. A flat skin prints in layers, so 0.3 mm
+is 1.5 layers of 0.2: thin, but printed. A flat sample under
+`min_wall_mm` is now a `skin`: an error under one layer, otherwise a
+warning that gives its layer count. Vertical walls keep the line rule.
+`tests/fixtures/skin.py` plants a 0.3 mm skin (warns) and a 0.1 mm one
+(fails).

@@ -25,11 +25,16 @@ For each part:
               prints with a little sag (both warnings; a convex round, a fillet
               on a bottom edge, is an overhang). A bridge resting on
               the step one to three layers below it is a hole-in-hole step,
-              counted, not warned. With supports = false an overhang is an
-              error, with supports = true a warning
+              counted, not warned. An overhang sticking out no further
+              than max_ledge_mm (2 line widths) past the part under it is a
+              ledge (a warning). With supports = false an overhang is an
+              error, with supports = true (in [print], or for one part in
+              its [parts] entry) a warning
   walls       sampled wall thickness: under one line width an error, under
-              min_wall_mm a warning; a flat skin as thick as a sacrificial
-              layer, when [features] makes them, is a membrane, not a wall
+              min_wall_mm a warning. A flat skin, measured up through it,
+              prints in layers: an error only under one layer. One as thick
+              as a sacrificial layer, when [features] makes them, is a
+              membrane, not a wall
 With --candidates, the six axis orientations are ranked by overhang area
 and bed contact instead, and nothing is judged.
 
@@ -65,6 +70,7 @@ DEFAULTS = {
     "supports": False,
     "max_round_hole_mm": 8.0,
 }
+# max_ledge_mm, unless [print] sets it: 2 line widths (nozzle x 1.125 each)
 MIN_AREA = 0.5      # mm2: an overhang smaller than this is not reported
 
 
@@ -99,6 +105,7 @@ def overhangs(s, prof):
         pts, tris = f.tessellate(0.05)
         area = 0.0
         flat = True
+        steep = []
         for t in tris:
             a, b, c = (pts[k] for k in t)
             cen = (a + b + c) * (1 / 3)
@@ -113,6 +120,10 @@ def overhangs(s, prof):
             if -n.z > limit:
                 area += ar
                 flat = flat and -n.z > 0.9999
+                # corners, edge middles and centre: a ledge's far edge
+                # can run from wall to wall, its corners held
+                steep += (a, b, c, (a + b) * 0.5, (b + c) * 0.5,
+                          (c + a) * 0.5, cen)
         if area < MIN_AREA:
             continue
         bb = f.BoundBox
@@ -132,6 +143,10 @@ def overhangs(s, prof):
             # an overhang.
             kind = "small hole" if 2 * f.Surface.Radius <= \
                 prof["max_round_hole_mm"] else "horizontal round"
+        if kind in ("overhang", "ceiling", "horizontal round"):
+            r = reach(s, steep, lh, sections)
+            if r <= prof["max_ledge_mm"]:
+                kind, span = "ledge", r
         found.append({"face": f"Face{i + 1}", "kind": kind,
                       # a hole that starts in mid-air, on this face
                       "holes": len(f.Wires) - 1 if kind == "bridge" else 0,
@@ -151,6 +166,29 @@ def concave(f):
     axis = c.Axis
     radial = (p - c.Center) - axis * (p - c.Center).dot(axis)
     return f.normalAt(u, v).dot(radial) < 0
+
+
+def reach(s, steep, lh, sections, samples=60):
+    """How far an overhang sticks out past the part under it: the largest
+    horizontal distance from its steep places to the part's section half a
+    layer below its lowest one (the first layer's, for a face starting on
+    the bed). A short ledge, held along the wall it comes out of, prints
+    as it is drawn, however steep."""
+    z = max(min(c.z for c in steep) - lh / 2, lh / 2)
+    key = ("faces", round(z, 6))
+    if key not in sections:
+        wires = s.slice(V(0, 0, 1), z)
+        try:
+            sections[key] = Part.makeFace(wires, "Part::FaceMakerBullseye") \
+                if wires else None
+        except Part.OCCError:
+            sections[key] = None
+    sec = sections[key]
+    if sec is None:
+        return math.inf
+    step = max(1, len(steep) // samples)
+    return round(max(sec.distToShape(Part.Vertex(V(c.x, c.y, z)))[0]
+                     for c in steep[::step]), 2)
 
 
 def opening(s, bb, lh, sections, tol=1e-3):
@@ -268,7 +306,7 @@ def check_part(name, s, prof, out):
             f"{len(s.Solids)} pieces, each on the bed")
 
     oh = overhangs(s, prof)
-    soft = ("bridge", "small hole", "bridge step")
+    soft = ("bridge", "small hole", "bridge step", "ledge")
     hard = [o for o in oh if o["kind"] not in soft]
     steps = [o for o in oh if o["kind"] == "bridge step"]
     sev = "WARN" if prof["supports"] else "FAIL"
@@ -277,6 +315,8 @@ def check_part(name, s, prof, out):
             continue
         status = "WARN" if o["kind"] in soft else sev
         what = (f"bridge {o['span']} mm wide" if o["kind"] == "bridge"
+                else f"ledge, {o['area']} mm2 sticking out {o['span']} mm"
+                if o["kind"] == "ledge"
                 else f"{o['kind']}, {o['area']} mm2")
         if o["holes"]:
             what += (f", {o['holes']} hole(s) starting on it in mid-air "
@@ -287,7 +327,7 @@ def check_part(name, s, prof, out):
         rest = len(oh) - len(steps)
         out("PASS", f"{name}: overhangs",
             f"none steeper than {prof['max_overhang_deg']} deg from vertical"
-            + (f"; {rest} bridge(s) or small hole(s)" if rest else "")
+            + (f"; {rest} bridge(s), ledge(s) or small hole(s)" if rest else "")
             + (f"; {len(steps)} hole-in-hole step(s)" if steps else ""))
 
     thin, line = walls(s, prof)
@@ -295,15 +335,26 @@ def check_part(name, s, prof, out):
     m = prof.get("membrane_mm")
     membranes = [t for t in thin if m and t[3] and abs(t[0] - m) < 0.02]
     thin = [t for t in thin if t not in membranes]
-    errors = [t for t in thin if t[0] < line]
+    # A wall prints in lines across it: under one line it is not there. A
+    # flat skin (measured up through it) prints in layers: one layer is
+    # there, thin and weak, so it warns.
+    lh = prof["layer_height"]
+
+    def least(t):
+        return lh if t[3] else line
+    errors = [t for t in thin if t[0] < least(t) - 1e-6]
     by_face = {}
     for t in thin:
         by_face.setdefault(t[1], []).append(t)
     for face, ts in sorted(by_face.items(), key=lambda kv: min(kv[1])[0]):
         worst = min(ts)
-        out("FAIL" if worst[0] < line else "WARN", f"{name}: wall {face}",
+        flat = worst[3]
+        out("FAIL" if worst in errors else "WARN",
+            f"{name}: {'skin' if flat else 'wall'} {face}",
             f"{worst[0]} mm thick at {worst[2]}, {len(ts)} thin sample(s) "
-            f"(min {prof['min_wall_mm']}, one line {line:.2f})")
+            + (f"(flat, {worst[0] / lh:.1f} layers of {lh:g}; min "
+               f"{prof['min_wall_mm']})" if flat else
+               f"(min {prof['min_wall_mm']}, one line {line:.2f})"))
     if not thin:
         out("PASS", f"{name}: walls",
             f"no sampled wall under {prof['min_wall_mm']} mm"
@@ -352,6 +403,7 @@ def main():
         finish(f"NOT CHECKED: {path} has no [print] table", 3)
     prof = {**DEFAULTS, **data["print"]}
     prof.setdefault("min_wall_mm", round(prof["nozzle"] * 2, 2))
+    prof.setdefault("max_ledge_mm", round(prof["nozzle"] * 1.125 * 2, 2))
     feats = {**FEATURES, **data.get("features", {})}
     if feats["sacrificial_layer"] and not feats["hole_in_hole"]:
         prof["membrane_mm"] = feats["sacrificial_layers"] * prof["layer_height"]
@@ -394,7 +446,8 @@ def main():
                 s = laid_out(shape, up)
                 oh = overhangs(s, prof)
                 rows.append((sum(o["area"] for o in oh if o["kind"] not in
-                                 ("bridge", "small hole", "bridge step")),
+                                 ("bridge", "small hole", "bridge step",
+                                  "ledge")),
                              -bed_contact(s, prof), up, s.BoundBox.ZLength))
             for area, neg_contact, up, h in sorted(rows):
                 print(f"{b.Label} up {up}: overhang {area:.0f} mm2, bed "
@@ -402,8 +455,13 @@ def main():
             continue
         up = ups.get(b.Label, ups.get(b.Name, ups.get(
             "*", parts_cfg.get(b.Label, {}).get("up", "+z"))))
-        print(f"{b.Label}: printed with its {up} up")
-        reports.append(check_part(b.Label, laid_out(shape, up), prof, out))
+        # [parts.NAME] supports = true: this part is printed on supports.
+        part_prof = {**prof, "supports": parts_cfg.get(b.Label, {}).get(
+            "supports", prof["supports"])}
+        print(f"{b.Label}: printed with its {up} up"
+              + (", on supports" if part_prof["supports"] else ""))
+        reports.append(check_part(b.Label, laid_out(shape, up), part_prof,
+                                  out))
 
     App.closeDocument(doc.Name)
     if a.candidates:
