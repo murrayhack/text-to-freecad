@@ -29,8 +29,21 @@ it, and checks run on what it builds.
 | **Check what the model is for** | The project's `check.py` | [Checks](references/checks.md#design-intent) |
 | **See it** | `sh <tools>/run.sh --gui <tools>/snapshot.py model.FCStd out.png --view iso,top` | [Checks](references/checks.md#pictures) |
 | **Export STEP, STL, 3MF** | `sh <tools>/run.sh <tools>/export.py model.FCStd out --formats step,stl,3mf` | [Export](references/export.md) |
+| **A model built by the project's own scripts, not fclib** | Keep its pipeline. After every build also run `check_model.py` on each model it writes, and `print_check.py` on each printed part that changed; offer once to add a `freecad-project.toml` and to call both from its `make.sh` | [Checks](references/checks.md#a-project-with-its-own-pipeline) |
 | **An existing `.FCStd` not built by a script** | Open it, report what `check_model.py` says, and ask before rebuilding it as a script | [Parameters](references/parameters.md#a-model-made-in-the-window) |
 | **Electronics, vendor parts, assemblies** | Part primitives or an imported STEP beside the bodies, in groups | [PartDesign](references/partdesign.md#parts-that-are-not-printed) |
+
+**Once per project, keep this skill in use.** A summary of a long session
+drops this file, and a part changed after that goes unchecked. The first
+time this skill works on a project, look in its agent guidance
+(`AGENTS.md`, else `CLAUDE.md`) for a line naming text-to-freecad; if there
+is none, add one and tell the person:
+
+```markdown
+- **CAD:** use the text-to-freecad skill for every change to the FreeCAD
+  models, and load it again after a context reset. Run its `check_model.py`
+  and, for printed parts, `print_check.py` before handing parts over.
+```
 
 `<skill>` is this skill's folder. `<tools>` is a project's `fctools/` (the
 scripts, copied in by `new_project.py`) or `<skill>/scripts`.
@@ -110,6 +123,11 @@ PASS
 - **`m.save()` refuses** a model in which any sketch is not fully
   constrained, has a conflicting, redundant or malformed constraint, or any
   feature fails: it prints each problem and writes nothing.
+- **A body is one solid.** fclib turns off FreeCAD's *Allow Compound*, so a
+  feature that would leave a piece standing apart (a pad touching nothing,
+  a pocket cutting the part in two) fails the build, and `m.save()` says
+  which. A part meant to be several pieces says how many:
+  `m.body("straps", solids=2)`.
 - **Build on base planes with offsets** (`b.sketch("rim", "XY",
   offset=D.THICK)`), not on faces: a face's name changes when an earlier
   feature does (the topological naming problem).
@@ -136,12 +154,12 @@ can be checked:
 
 | The change | Check it with |
 | --- | --- |
-| Any change | `make.sh`, or `check_model.py`: recompute, every sketch at 0 degrees of freedom with no conflicting or redundant constraint, every body one valid closed solid, every dimension driven |
+| Any change | `make.sh`, or `check_model.py`: recompute, every sketch at 0 degrees of freedom with no conflicting or redundant constraint, every body one valid closed solid (or the pieces it declares), every dimension driven |
 | A number the person gave: a size, a distance, a hole | An assertion in `check.py` on what the geometry measures (`BoundBox`, `Volume`, `distToShape`, a probe), never by restating the constant |
 | Parametric intent: "the holes follow the width" | `fclib.set_cells(doc, WIDTH=80)` in `check.py`, then measure again; or `check_model.py --resize WIDTH=80` for recompute alone |
 | Parts that fit together, an assembly | `fclib.overlaps({...})` for interference; `fclib.gap(a, b)` for a clearance; `fclib.sweep(...)` for a part's path in or a mechanism's travel |
 | A printed part | `print_check.py` with the project's profile: fits the bed volume, contact with the bed, overhangs, bridges, thin walls ([3D printing](references/3d-printing.md#check-it)) |
-| A printed part, as the slicer sees it | `slice_check.py` with the person's OrcaSlicer profile: the profile agrees with `[print]`, overhang walls, bridges, support, time and filament ([3D printing](references/3d-printing.md#slice-it)) |
+| A printed part, as the slicer sees it | `slice_check.py` with the person's OrcaSlicer profile: the profile agrees with `[print]`, anything starting in mid-air, overhang walls, bridges, support, time and filament ([3D printing](references/3d-printing.md#slice-it)) |
 | New features, placements, appearance | `snapshot.py`, from the angle that shows the change |
 
 - **A failed recompute keeps the last good shape.** An object in `Invalid`
@@ -174,7 +192,11 @@ When it is printed:
    and the profile: walls at least `min_wall_mm`, overhangs within
    `max_overhang_deg` (a 45 degree chamfer or a tapered pocket instead of a
    flat ceiling), the bed face flat, holes and fits from the profile's
-   clearances. Set the profile from what the person said (printer,
+   clearances. **Every feature stands on its own part's material, as
+   printed**: a lip, rim, tongue, hook or boss added for a fit is placed
+   relative to the mating part, and can land just off its own part, over a
+   hollow (see [Parts that fit together](references/partdesign.md#parts-that-fit-together)).
+   Set the profile from what the person said (printer,
    material, build volume) and copy the clearances the design uses onto
    the Dims sheet. Model each part as it sits in use; decide how it lies
    on the bed and record that as `[parts.<body label>] up = "-z"`:

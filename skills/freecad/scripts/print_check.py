@@ -15,10 +15,15 @@ model's folder upwards unless --profile names one.
 For each part:
   fits        its laid-out box inside the printer's build volume
   bed         area flat on the bed (none: it stands on an edge or a point)
+  pieces      a part declared as several (m.body(name, solids=N)): each
+              piece starts on the bed
+  solids      a body that is not the solid(s) it should be: each piece's
+              volume and place, then NOT CHECKED
   overhangs   downward faces steeper than max_overhang_deg from vertical,
               not on the bed; a flat ceiling over an opening no wider than
               max_bridge_mm is a bridge, and a horizontal hole up to max_round_hole_mm across
-              prints with a little sag (both warnings). A bridge resting on
+              prints with a little sag (both warnings; a convex round, a fillet
+              on a bottom edge, is an overhang). A bridge resting on
               the step one to three layers below it is a hole-in-hole step,
               counted, not warned. With supports = false an overhang is an
               error, with supports = true a warning
@@ -46,7 +51,7 @@ import tomllib
 import FreeCAD as App
 import Part
 
-from fclib import AXES, FEATURES, laid_out
+from fclib import AXES, FEATURES, laid_out, pieces
 
 V = App.Vector
 
@@ -121,8 +126,10 @@ def overhangs(s, prof):
                 kind = "bridge" if span <= prof["max_bridge_mm"] else \
                     "ceiling"
         elif isinstance(f.Surface, Part.Cylinder) and \
-                abs(f.Surface.Axis.z) < 1e-6:
-            # A small round hole prints with a little sag at its top.
+                abs(f.Surface.Axis.z) < 1e-6 and concave(f):
+            # A small round hole prints with a little sag at its top. A
+            # convex round (a fillet on a bottom edge) is no hole: it stays
+            # an overhang.
             kind = "small hole" if 2 * f.Surface.Radius <= \
                 prof["max_round_hole_mm"] else "horizontal round"
         found.append({"face": f"Face{i + 1}", "kind": kind,
@@ -133,6 +140,17 @@ def overhangs(s, prof):
                       "at": [round(x, 2) for x in (bb.Center.x, bb.Center.y,
                                                    bb.Center.z)]})
     return found
+
+
+def concave(f):
+    """A cylindrical face whose material lies outside the cylinder, as a
+    hole's does: the part's outward normal points towards the axis."""
+    c = f.Surface
+    u, v = f.Surface.parameter(f.CenterOfMass)
+    p = f.valueAt(u, v)
+    axis = c.Axis
+    radial = (p - c.Center) - axis * (p - c.Center).dot(axis)
+    return f.normalAt(u, v).dot(radial) < 0
 
 
 def opening(s, bb, lh, sections, tol=1e-3):
@@ -238,6 +256,16 @@ def check_part(name, s, prof, out):
             "another orientation")
     else:
         out("PASS", f"{name}: bed", f"{contact:.0f} mm2 on the bed")
+    if len(s.Solids) > 1:
+        # A part of several pieces (m.body(name, solids=N)): each must
+        # start on the bed, or it is printed in the air.
+        def in_air(p):
+            return p.BoundBox.ZMin > prof["layer_height"] / 2
+        up_in_air = [p for p in s.Solids if in_air(p)]
+        out("FAIL" if up_in_air else "PASS", f"{name}: pieces",
+            f"{len(up_in_air)} of {len(s.Solids)} pieces start above the "
+            f"bed: {pieces(s, in_air)}" if up_in_air else
+            f"{len(s.Solids)} pieces, each on the bed")
 
     oh = overhangs(s, prof)
     soft = ("bridge", "small hole", "bridge step")
@@ -350,7 +378,15 @@ def main():
                 "its shape is the last good one, not this model")
             finish("NOT CHECKED: a part did not recompute", 3)
         shape = b.Shape
-        if len(shape.Solids) != 1:
+        want = getattr(b, "Solids", 1)     # fclib's m.body(name, solids=N)
+        if len(shape.Solids) != want:
+            up = ups.get(b.Label, ups.get(b.Name, ups.get(
+                "*", parts_cfg.get(b.Label, {}).get("up", "+z"))))
+            s = laid_out(shape, up)
+            out("FAIL", f"{b.Label}: solids", f"{len(shape.Solids)} "
+                f"separate solids, not {want}; with its {up} up, the bed at "
+                f"z 0: {pieces(s)}. A piece that starts above the bed and "
+                "touches nothing prints in the air")
             finish(f"NOT CHECKED: {b.Label} is {len(shape.Solids)} solids", 3)
         if a.candidates:
             rows = []

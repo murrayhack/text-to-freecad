@@ -28,6 +28,8 @@ import sys
 
 import FreeCAD as App
 
+from fclib import pieces
+
 DIMENSIONAL = {"Distance", "DistanceX", "DistanceY", "Radius", "Diameter",
                "Angle"}
 
@@ -75,13 +77,16 @@ def structural(doc, tag=""):
             report("FAIL", f"body {b.Label}{tag}", "no shape")
             continue
         n = len(s.Solids)
+        want = getattr(b, "Solids", 1)     # fclib's m.body(name, solids=N)
         closed = all(sol.isClosed() for sol in s.Solids)
-        ok = s.isValid() and n == 1 and closed and s.Volume > 0
+        ok = s.isValid() and n == want and closed and s.Volume > 0
         report("PASS" if ok else "FAIL", f"body {b.Label}{tag}",
-               f"{n} solid(s), valid {s.isValid()}, closed {closed}, "
+               f"{n} solid(s)" + ("" if n == want else f", not {want}")
+               + f", valid {s.isValid()}, closed {closed}, "
                f"volume {s.Volume:.1f} mm3, "
                f"{s.BoundBox.XLength:.2f} x {s.BoundBox.YLength:.2f} x "
-               f"{s.BoundBox.ZLength:.2f} mm")
+               f"{s.BoundBox.ZLength:.2f} mm"
+               + (f"; pieces: {pieces(s)}" if n != want else ""))
     return sketches
 
 

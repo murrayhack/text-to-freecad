@@ -59,6 +59,33 @@ expect "print_check ranks the T upside down first" 0 "tee up -z: overhang 0 mm2"
 printf '[parts.tee]\nup = "-z"\n' >> "$TMP/print/freecad-project.toml"
 expect "print_check passes the T upside down" 0 "^OK" -- \
   $RUN "$TOOLS/print_check.py" "$TMP/print/bad.FCStd" --part tee
+
+mkdir -p "$TMP/float"
+cp "$TMP/print/freecad-project.toml" "$TMP/float/"
+expect "save refuses a pad touching nothing" 1 "ring.*a piece standing apart" -- \
+  $RUN "$FIX/floating.py" "$TMP/float/one.FCStd"
+[ -f "$TMP/float/one.FCStd" ] && { echo "FAIL save wrote the floating pad"; failures=$((failures + 1)); }
+$RUN "$FIX/floating.py" "$TMP/float/two.FCStd" pieces >/dev/null
+expect "check_model passes declared pieces" 0 "PASS body lid - 2 solid" -- \
+  $RUN "$TOOLS/check_model.py" "$TMP/float/two.FCStd"
+expect "print_check fails a piece above the bed" 1 \
+  "FAIL lid: pieces - 1 of 2 .* z 4.5..6.5, touching nothing" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/float/two.FCStd"
+$RUN "$FIX/strip_solids.py" "$TMP/float/two.FCStd" "$TMP/float/undeclared.FCStd" >/dev/null
+expect "check_model fails undeclared pieces, with where" 1 \
+  "FAIL body lid - 2 solid\(s\), not 1.*z 4.5..6.5, touching nothing" -- \
+  $RUN "$TOOLS/check_model.py" "$TMP/float/undeclared.FCStd"
+expect "print_check says where the stray piece is" 3 \
+  "FAIL lid: solids - 2 separate solids.*z 4.5..6.5, touching nothing" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/float/undeclared.FCStd"
+$RUN "$FIX/rounded.py" "$TMP/print/rounded.FCStd" >/dev/null
+expect "print_check: a bottom-edge round is an overhang" 1 \
+  "FAIL block: overhang .* overhang, .* at z 0.0" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/print/rounded.FCStd"
+expect "print_check: the hole beside it is still a small hole" 1 \
+  "WARN block: overhang .* small hole" -- \
+  $RUN "$TOOLS/print_check.py" "$TMP/print/rounded.FCStd"
+
 rm "$TMP/print/freecad-project.toml"
 expect "print_check without a profile is not checked" 3 "NOT CHECKED" -- \
   $RUN "$TOOLS/print_check.py" "$TMP/print/bad.FCStd"
@@ -146,6 +173,11 @@ else
   $RUN "$TOOLS/export.py" "$F/on.FCStd" "$S/out" --formats 3mf --laid-out >/dev/null
   expect "slice_check slices the features, from a relative folder" 0 "PASS block: sliced" -- \
     sh -c "cd '$S' && $RUN '$TOOLS/slice_check.py' out --part block --profile freecad-project.toml"
+  expect "slice_check: hole-in-hole steps do not start in mid-air" 0 "WARN block: overhang wall" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --part block --profile "$S/freecad-project.toml"
+  $RUN "$TOOLS/export.py" "$TMP/float/two.FCStd" "$S/out" --formats 3mf --laid-out >/dev/null
+  expect "slice_check fails a piece starting in mid-air" 1 "FAIL lid: starts in mid-air - z 4.[6-8]" -- \
+    $RUN "$TOOLS/slice_check.py" "$S/out" --part lid --profile "$S/freecad-project.toml"
 fi
 
 echo "== examples"

@@ -27,7 +27,7 @@ PASS
 | --- | --- |
 | `recompute` | an object is `Invalid` or in `Error`: a sketch that does not solve, a feature that fails |
 | `sketch <label>` | its degrees of freedom left, or its conflicting, redundant, partially redundant or malformed constraints, by number |
-| `body <label>` | not one valid closed solid: a pad that does not touch the body makes two |
+| `body <label>` | not one valid closed solid (or not the pieces `m.body(name, solids=N)` declared): a pad that does not touch the body makes two, and the line lists each piece's volume and place |
 | `driven` (WARN) | dimensions that are plain numbers, not expressions on a spreadsheet: they cannot be changed from the sheet |
 | `resize` | with `--resize ALIAS=VALUE`, the same checks after setting the cells (not saved) |
 
@@ -78,6 +78,11 @@ the spreadsheet, not the part). Tools, on `Part.Shape`:
   watch it fail, then remove the plant. A check that has never failed may
   be measuring nothing: a probe in the wrong place, a volume of a shape
   that does not exist.
+- **A probe that finds material does not show it is attached.** "The lip
+  is there all round" measured with `isInside` passes on a ring floating
+  over a hollow. A check that a feature exists also checks it is joined:
+  the body is one solid (`len(shape.Solids) == 1`), or a probe 0.1 mm into
+  the material it stands on, in the print orientation, is inside.
 - **Insertion and travel are paths, not end positions.** Two parts can fit
   where they end up and still collide on the way in; step the part along
   its path (`sweep`) and check every step.
@@ -85,6 +90,26 @@ the spreadsheet, not the part). Tools, on `Part.Shape`:
   checked by changing the width and measuring the holes.
 - **Report what a check does not see**: the poses not taken, a path checked
   only at its ends, a fit judged on nominal sizes with no print tolerance.
+
+## A project with its own pipeline
+
+A project whose models are built by its own scripts (its own sketch
+library, `check.py` and `make.sh`) keeps them. Its checks were written for
+its fits; nothing in them says each printed part is one solid, standing on
+the bed. So after every build, run this skill's checks on what it wrote:
+
+```bash
+sh <tools>/run.sh <tools>/check_model.py cad/case.FCStd
+sh <tools>/run.sh <tools>/print_check.py cad/case.FCStd --part back_lid --up=-y
+```
+
+`check_model.py` reads any `.FCStd`; `print_check.py` needs a
+`freecad-project.toml` with a `[print]` table, found from the model upwards.
+Offer once to add one (from the person's slicer project, as for a new
+project) and to call both checks from the project's `make.sh`, so they run
+without anyone remembering them. A body meant to be several pieces carries
+an integer property `Solids` with the count (what `m.body(name,
+solids=N)` sets); without it, the checks expect one.
 
 ## Pictures
 

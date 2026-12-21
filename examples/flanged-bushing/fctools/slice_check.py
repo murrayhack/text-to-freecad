@@ -20,6 +20,8 @@ OrcaSlicer and print it as checked.
               height, build volume, material, supports. A mismatch fails:
               the checks would judge one printer and the slicer another
   sliced      the slicer ran; print time and filament
+  mid-air     a region whose first layer has nothing under any of it in the
+              layer before: a piece standing on nothing (a failure)
   overhang    walls the slicer prints as overhangs, by height and place
               (warnings: some are fine, like a steep chamfer)
   bridges     bridges over air, by place (their spans are print_check.py's
@@ -294,16 +296,20 @@ def job(project, mesh, label, bed_centre, extruder, dest):
         zo.writestr("Metadata/model_settings.config", settings)
 
 
-def moves(gcode):
+def moves(gcode, layers=None):
     """Extruding moves of the features that matter, as
-    (type, z, x0, y0, x1, y1), and the G-code's totals."""
+    (type, z, x0, y0, x1, y1), the G-code's totals, and its layers' heights
+    in order. With `layers`, a set of heights: every extruding move in
+    those layers instead, whatever its type."""
     z, kind, x, y, rel_e, e_last = 0.0, "", None, None, True, 0.0
-    segs, totals = [], {}
+    segs, totals, zs = [], {}, []
     word = re.compile(r"([XYE])(-?[\d.]+)")
     with open(gcode, errors="replace") as f:
         for line in f:
             if line.startswith(";Z:"):
                 z = float(line[3:])
+                if not zs or zs[-1] != z:
+                    zs.append(z)
             elif line.startswith(";TYPE:"):
                 kind = line[6:].strip()
             elif line.startswith(("G1 ", "G0 ", "G2 ", "G3 ")):
@@ -316,6 +322,7 @@ def moves(gcode):
                     extruding = e > 0 if rel_e else e > e_last
                     e_last = e
                 if extruding and x is not None and (nx, ny) != (x, y) and (
+                        z in layers if layers is not None else
                         kind in ("Overhang wall", "Bridge") or kind in SUPPORT):
                     segs.append((kind, z, x, y, nx, ny))
                 x, y = nx, ny
@@ -327,7 +334,85 @@ def moves(gcode):
                 totals["time"] = line.split("=", 1)[1].strip()
             elif line.startswith("; total filament used [g]"):
                 totals["grams"] = line.split("=", 1)[1].strip()
-    return segs, totals
+    return segs, totals, zs
+
+
+def floating(gcode, over, zs, nozzle):
+    """The overhang regions that start in mid-air: in their first layer,
+    the island of extrusion they belong to has nothing printed under any of
+    it in the layer before. Only the layers concerned are read again, and
+    only near each region, so it costs about one more read of the file."""
+    below = {z: zs[i - 1] for i, z in enumerate(zs) if i > 0}
+    starts = [g for g in over if g[0] in below and zs.index(g[0]) > 0]
+    if not starts:
+        return []
+    want = {g[0] for g in starts} | {below[g[0]] for g in starts}
+    by_layer = {}
+    for _, z, x0, y0, x1, y1 in moves(gcode, want)[0]:
+        by_layer.setdefault(z, []).append((x0, y0, x1, y1))
+    tol = nozzle * 0.75          # a line under this one, overlapping it
+    link = nozzle * 1.25         # lines this close are one island
+    margin = 2.0
+
+    def points(segs, box):
+        x0, y0, x1, y1 = box
+        out = []
+        for a, b, c, d in segs:
+            n = max(1, int(math.hypot(c - a, d - b) / 0.2))
+            for k in range(n + 1):
+                px, py = a + (c - a) * k / n, b + (d - b) * k / n
+                if x0 <= px <= x1 and y0 <= py <= y1:
+                    out.append((px, py))
+        return out
+
+    def cells(pts, size):
+        g = {}
+        for i, (px, py) in enumerate(pts):
+            g.setdefault((int(px // size), int(py // size)), []).append(i)
+        return g
+
+    def near(g, pts, p, size, d):
+        cx, cy = int(p[0] // size), int(p[1] // size)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for j in g.get((cx + dx, cy + dy), ()):
+                    q = pts[j]
+                    if (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 <= d * d:
+                        yield j
+
+    found = []
+    for g in starts:
+        z, box = g[0], (g[2] - margin, g[3] - margin, g[4] + margin,
+                        g[5] + margin)
+        here = points(by_layer.get(z, []), box)
+        under = points(by_layer.get(below[z], []), box)
+        gu = cells(under, tol)
+        gh = cells(here, link)
+        parent = list(range(len(here)))
+
+        def root(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        for i, p in enumerate(here):
+            for j in near(gh, here, p, link, link):
+                parent[root(j)] = root(i)
+        held = set()
+        for i, p in enumerate(here):
+            # held: something under it, or the island runs on past the
+            # margin, beyond what was read
+            edge = not (box[0] + link < p[0] < box[2] - link and
+                        box[1] + link < p[1] < box[3] - link)
+            if edge or next(near(gu, under, p, tol, tol), None) is not None:
+                held.add(root(i))
+        # the islands this region's own lines are part of
+        mine = {root(i) for i, p in enumerate(here)
+                if g[2] - 1e-6 <= p[0] <= g[4] + 1e-6
+                and g[3] - 1e-6 <= p[1] <= g[5] + 1e-6}
+        if mine and not mine & held:
+            found.append(g)
+    return found
 
 
 def regions(segs, layer, gap=1.0):
@@ -389,7 +474,7 @@ def check_part(label, mesh, project, p, prof, extruder, orca, folder):
     gcode = os.path.join(folder, f"{label}.gcode")
     shutil.move(gcodes[0], gcode)
     shutil.rmtree(work, ignore_errors=True)
-    segs, totals = moves(gcode)
+    segs, totals, zs = moves(gcode)
     out("PASS", f"{label}: sliced", f"{totals.get('time', '?')}, "
         f"{totals.get('grams', '?')} g; {shown(dest)}")
 
@@ -404,8 +489,13 @@ def check_part(label, mesh, project, p, prof, extruder, orca, folder):
 
     lh = p["layer_height"]
     over = regions([s for s in segs if s[0] == "Overhang wall"], lh)
+    air = floating(gcode, over, zs, p["nozzle"])
+    for g in air:
+        out("FAIL", f"{label}: starts in mid-air", place(g) + ": nothing is "
+            "printed under it in the layer before; it prints as loose strings")
     for g in over:
-        out("WARN", f"{label}: overhang wall", place(g))
+        if g not in air:
+            out("WARN", f"{label}: overhang wall", place(g))
     if not over:
         out("PASS", f"{label}: overhang walls", "none")
 

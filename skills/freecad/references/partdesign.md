@@ -107,6 +107,15 @@ part together.
   lid's lip sketch at `offset=D.BOX_H - D.LIP_H`, its plate at
   `offset=D.BOX_H`. Pad what touches the rest of the body first (the lip),
   then what sits on it.
+- **Every feature stands on its own part, as printed.** A lip, rim, tongue,
+  hook or boss is placed relative to the *mating* part (0.15 mm inside the
+  shell's walls), so it can land just off its own: inside the lid's wall,
+  over the lid's hollow, standing on nothing. Where a feature is inset from
+  the mating part's cavity, shrink its own part's cavity to match: anything
+  in the hollow has to pass the feature's opening anyway. fclib's one-solid
+  rule fails the build when the feature touches nothing at all; a feature
+  touching only by an edge, or by a sliver, still needs a look at its
+  section as printed.
 - **The fit is a number on the sheet**: `("LIP_CLEAR", 0.1, "friction fit,
   per side; tune by a test print")`, and the mating part is drawn from it
   (`D.OPEN_W - 2 * D.LIP_CLEAR`). Never draw both parts to the same nominal

@@ -312,3 +312,44 @@ The two are separate keys because one key meant two things, depending on
 whether the entry was new. A project insert marked `default` wins its
 thread. The table's figures are not re-checked here, so its notes stay
 ASSUMED until a datasheet or a test print.
+
+### D-19: A body is one solid, and the checks get run in every project
+2026-12-21 · User (adopt the paperpod-mini lid report's recommendations; make the G-code check cheap or optional); Claude's design · **Active**
+
+paperpod-mini's redesigned lid printed with its lip as loose strings over
+the lid. The lip had been placed relative to the front shell, 0.15 mm inside
+its walls, so it stood over the lid's own hollow, touching nothing.
+FreeCAD's PartDesign bodies allow a compound by default, so the pad just
+added a second solid. The build passed, the STL exported both pieces, and
+the project's own checks proved that the lip was there, not that it was
+attached. This skill's `check_model.py` and `print_check.py` would both
+have refused it, but that project builds with its own scripts and never
+ran them. After a context reset the skill was not loaded again.
+
+What changed (fclib 0.4.0):
+- **fclib turns off Allow Compound** on every body, so the feature fails the
+  build, and `m.save()` explains it: a piece standing apart. A part meant to
+  be several pieces says so, `m.body(name, solids=N)`, which stores a
+  `Solids` property that `check_model.py` and `print_check.py` read.
+  `print_check.py` then requires every piece to start on the bed.
+- **Failures say where.** For a wrong solid count, `check_model.py` and
+  `print_check.py` give each piece's volume and place, and whether it
+  touches anything.
+- **print_check** calls a downward cylinder a hole only when it is concave.
+  A fillet on a bottom edge is an overhang, as `3d-printing.md` already
+  said.
+- **slice_check fails a region that starts in mid-air:** its first layer has
+  nothing printed under any of its island in the layer before. It is always
+  on, with no setting. It reads the G-code once more, only for the layers
+  where overhangs start and only near them. It measured under a second on a
+  5-hour print, where slicing took most of the check's 2 seconds. Orca
+  refuses outright a part with whole empty layers, so this catches the case
+  the slicer prints.
+- **SKILL.md:**
+  - It has a row for a project with its own build scripts: keep the
+    pipeline and run `check_model.py` and `print_check.py` after it.
+  - The first time it works on a project, the skill adds a line to that
+    project's AGENTS.md or CLAUDE.md, so it is loaded again after a reset.
+  - It has the rule that every feature stands on its own part's material,
+    as printed (also in `partdesign.md`).
+  - `checks.md` says that finding material is not finding it attached.

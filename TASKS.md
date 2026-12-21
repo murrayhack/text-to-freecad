@@ -92,6 +92,23 @@ Completed work, dated, newest last, each saying where the result lives.
   and `Body.insert_hole` (fclib 0.3.0), a project's `[inserts]` table,
   docs in `printable-features.md`; tests from `tests/fixtures/inserts.py`.
 
+### 2026-12-21
+
+- From paperpod-mini's lid report (its lip printed in the air; D-19),
+  fclib 0.4.0:
+  - `fclib.py`: bodies refuse a second solid, `m.body(name, solids=N)` for
+    parts meant as pieces, `fclib.pieces()` says where each one is;
+  - `check_model.py` and `print_check.py` read the declared count and name
+    the stray piece; `print_check.py` fails a piece above the bed and no
+    longer calls a bottom-edge fillet a small hole;
+  - `slice_check.py` fails a region starting in mid-air in the G-code;
+  - SKILL.md: a row for projects with their own pipeline, the
+    once-per-project AGENTS.md line, "every feature stands on its own
+    part"; `partdesign.md`, `checks.md` and `3d-printing.md` to match;
+  - `tests/run.sh`: the lid's mistake from `tests/fixtures/floating.py`
+    (build, both checks, sliced), a fillet beside a hole from
+    `tests/fixtures/rounded.py`. All pass.
+
 ## Next
 
 - From text-to-3d-print, still to adopt: corner reliefs and nut traps as
@@ -102,7 +119,8 @@ Completed work, dated, newest last, each saying where the result lives.
   `freecad-project.toml` (D-4, open). Known now from their OrcaSlicer
   project: "Vorbot", a Voron 2.4 350 (bed 350 x 350 x 325), 0.4 nozzle,
   0.20 mm Standard, PLA and PETG.
-- Try the skill on paperpod-mini's case, to see what a larger model needs
-  (the mic-stand, built with it, is the first real project).
+- paperpod-mini (its own pipeline): a `freecad-project.toml` from the
+  Vorbot profile, and `check_model.py` and `print_check.py` called from its
+  `make.sh` (its TASKS lists these; that repo's work).
 - Optional: a colour step (`style.py`, as in paperpod-mini) in the
   template's `make.sh`.

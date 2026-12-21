@@ -123,7 +123,9 @@ Each part is turned as its `up` says and lowered onto the bed, then:
 | --- | --- |
 | `fits` | its box on the bed inside `build_volume` |
 | `bed` | area flat on the bed: none fails (it stands on an edge or a point), under 10% of its footprint warns (a brim, or another orientation) |
-| `overhang FaceN` | a downward face steeper than `max_overhang_deg`, not on the bed: an `overhang`, a `ceiling` (flat, over an opening wider than `max_bridge_mm`), a `horizontal round`; an error with `supports = false`, a warning with `supports = true`. A `bridge` (flat, narrower) and a `small hole` (horizontal, up to 8 mm) warn; a bridge with a hole starting on it says so. Hole-in-hole steps are counted in the `overhangs` line, not warned |
+| `pieces` | a part declared as several pieces (`m.body(name, solids=N)`): each must start on the bed. One that starts higher prints in the air, and the line gives its volume and place |
+| `solids` | a body that is not the one solid (or the pieces) it should be: each piece's volume and place on the bed, and whether it touches anything. Then `NOT CHECKED` |
+| `overhang FaceN` | a downward face steeper than `max_overhang_deg`, not on the bed: an `overhang`, a `ceiling` (flat, over an opening wider than `max_bridge_mm`), a `horizontal round` (a hole wider than 8 mm; a convex round, a fillet on a bottom edge, is an `overhang`); an error with `supports = false`, a warning with `supports = true`. A `bridge` (flat, narrower) and a `small hole` (horizontal, up to 8 mm) warn; a bridge with a hole starting on it says so. Hole-in-hole steps are counted in the `overhangs` line, not warned |
 | `wall FaceN` | sampled thickness under `min_wall_mm` (warning) or under one line, nozzle x 1.125 (error), with the thinnest place found. A sacrificial membrane, when `[features]` makes them, is named in the `walls` line instead |
 
 The last line leads with the state: `OK` (exit 0; warnings may remain),
@@ -204,6 +206,7 @@ person's project in place of its model, centred on the bed, and is sliced:
 | --- | --- |
 | `profile` | the project agrees with `[print]`: nozzle, layer height, build volume, the filament's material, supports. A mismatch fails: the checks would judge one printer and the slicer another. Fix the table or ask for the right project; never edit the project |
 | `sliced` | it sliced; the print time and filament, and the copy to open in OrcaSlicer |
+| `starts in mid-air` (FAIL) | a region whose first layer has nothing printed under any of it in the layer before: a lip, rim or piece standing on nothing, which prints as loose strings. It costs one more read of the G-code, near each overhang's first layer (under a second on a 5-hour print) |
 | `overhang wall` | walls the slicer prints over air, by height and place in the part's frame on the bed (as `print_check.py` reports): match each to a feature. Hole-in-hole steps show here, as expected (the hole's outline over the step below). One where `print_check.py` found no overhang is the slicer's finding: look at the place (the example above was a broken mesh from a STEP import, floating in a hole) |
 | `bridges` | bridges over air, by place; their lines run on into the walls each side, so a region is wider than its gap, and the gap is `print_check.py`'s to judge |
 | `support` | support the slicer added: an error with `supports = false` |
